@@ -64,3 +64,20 @@ tools/inbound/phone-run.sh "su -c '/data/local/tmp/inbound/nl80211tool addmon 0 
   `IMoseyService/default: found`, the `moseyrun` loop and `mosey_server` running, Wi-Fi connected.
 * `tools/inbound/test-candidate.sh`: push + insmod + dmesg + rmmod harness for candidate `.ko`s
   (uses the phone lock; `KEEP=1` leaves a module loaded for an interface test).
+
+## 2026-11-24 00:55 — NAN interface probe: firmware reboot (DO NOT REPEAT)
+
+`nl80211tool addif 0 nan0 12` (`NL80211_IFTYPE_NAN`) froze adb and **rebooted the phone** (~60 s).
+Root and the module returned on boot; `/sys/fs/pstore` is empty, so there is no crash dump.
+
+Conclusion: direct `NL80211_IFTYPE_NAN` creation is unsafe on this firmware. OPAirDrop’s NDI path
+must go through the driver’s own create/START flow, not raw nl80211. NDI is advertised by the firmware
+(`wifi-aware0`, NAN capabilities) but not directly creatable by userspace — approach 2 needs the
+driver, and no track should call `addif ... 12` again.
+
+## 2026-11-24 00:58 — duplicate daemon fix (module v1.0.1)
+
+A late KernelSU/DFRoot load ran `service.sh` twice and started two `moseyrun` loops / two
+`mosey_server` processes. `extras/mosey-only/service.sh` now exits if a loop is already running; the
+phone was restarted with exactly one loop. Rebuilt module: `out/mosey-airdrop-v1.0.1.zip`,
+SHA-256 `61f37ed96eb94b8ca7f90f65dab858aea58d74db5c961a8964d310dc45b3f5ee`.

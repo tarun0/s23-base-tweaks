@@ -13,6 +13,11 @@ until [ "$(getprop sys.boot_completed)" = 1 ] && [ "$(getprop sys.user.0.ce_avai
   n=$((n-1)); [ $n = 0 ] && exit 0; sleep 1
 done
 [ -f /system_ext/priv-app/MoseyApp/MoseyApp.apk ] || { log "Mosey not mounted; not starting"; exit 0; }
+# KernelSU/DFRoot can run service.sh more than once per boot (late load). Keep exactly one loop.
+if ps -A -o ARGS 2>/dev/null | grep -q '[w]hile true; do .*moseyrun'; then
+  log "mosey_server loop already running; not starting another"
+  exit 0
+fi
 for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION \
          ACCESS_BACKGROUND_LOCATION ACCESS_MEDIA_LOCATION ACCESS_LOCAL_NETWORK READ_MEDIA_VISUAL_USER_SELECTED; do
   pm grant --user 0 com.google.android.mosey android.permission.$p 2>/dev/null

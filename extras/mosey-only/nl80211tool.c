@@ -173,6 +173,8 @@ int main(int argc, char **argv)
 
 	if (!strcmp(argv[1], "rename") && argc == 4) {
 		r = cmd_attrs(NL80211_CMD_SET_WIPHY, atoi(argv[2]), NULL, 0, 0, 0, argv[3]);
+	} else if (!strcmp(argv[1], "addif") && argc == 5) {
+		r = cmd_attrs(NL80211_CMD_NEW_INTERFACE, atoi(argv[2]), argv[3], atoi(argv[4]), 0, 0, NULL);
 	} else if (!strcmp(argv[1], "addmon") && argc == 4) {
 		r = cmd_attrs(NL80211_CMD_NEW_INTERFACE, atoi(argv[2]), argv[3], NL80211_IFTYPE_MONITOR, 0, 0, NULL);
 	} else if (!strcmp(argv[1], "del") && argc == 3) {

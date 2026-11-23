@@ -3,3 +3,6 @@ device/airdrop/
 *.ko
 .DS_Store
 extras/mosey-only/nl80211tool
+tools/inbound/nl80211tool
+tools/inbound/inject
+tools/inbound/phone.log
