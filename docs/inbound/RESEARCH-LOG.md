@@ -141,3 +141,10 @@ End state: `pm path`, `IMoseyService/default: found`, 9 mounts, one `mosey_serve
 v1.0.3 adds an atomic `/dev/mosey_loop.lock` (mkdir) around the check+start so only one instance can
 start the loop. Zip: `out/mosey-airdrop-v1.0.3.zip`,
 SHA-256 `3169237a33dc1a64208808e0d28d249d86bf9f30565dd1fdd1e5f6baebd42ad6`.
+
+## 2026-11-24 01:40 — atomic start lock verified
+
+Two `service.sh` instances started concurrently leave exactly **1** loop shell and **1**
+`mosey_server`; the log shows one taking the lock and the other seeing the existing loop. Added
+`tools/inbound/root-if-needed.sh`, which waits for USB, wakes/unlocks, and taps DFRoot’s LAUNCH ROOT
+when KernelSU userspace did not come up by itself.
