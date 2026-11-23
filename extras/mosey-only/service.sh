@@ -7,12 +7,34 @@ MODDIR=${0%/*}
 L=/data/adb/mosey.log
 log() { m="$(cut -d' ' -f1 /proc/uptime) $*"; echo "$m" >> $L; echo "mosey: $*" > /dev/kmsg; }
 
+START_MOUNTED=0
+[ -f /system_ext/priv-app/MoseyApp/MoseyApp.apk ] && START_MOUNTED=1
+
 n=600
 until [ "$(getprop sys.boot_completed)" = 1 ] && [ "$(getprop sys.user.0.ce_available)" = true ] &&
       pm path android >/dev/null 2>&1; do
   n=$((n-1)); [ $n = 0 ] && exit 0; sleep 1
 done
-[ -f /system_ext/priv-app/MoseyApp/MoseyApp.apk ] || { log "Mosey not mounted; not starting"; exit 0; }
+
+# DFRoot's soft reboot loads KernelSU late, so post-fs-data may mount Mosey after PackageManager
+# already scanned /system_ext. Wait for the mount, and if it arrived late, restart the framework once
+# so PMS rescans it (and drop the stale package_cache entry, like the repo's restart_framework).
+n=90; while [ $n -gt 0 ] && [ ! -f /system_ext/priv-app/MoseyApp/MoseyApp.apk ]; do n=$((n-1)); sleep 1; done
+[ -f /system_ext/priv-app/MoseyApp/MoseyApp.apk ] || { log "Mosey not mounted after wait; not starting"; exit 0; }
+if [ "$START_MOUNTED" = 0 ] && [ ! -f /dev/mosey_fw_restarted ]; then
+  touch /dev/mosey_fw_restarted
+  log "Mosey mounted after service start; restarting the framework once"
+  old=$(pidof system_server)
+  setprop ctl.restart zygote
+  n=150; until p=$(pidof system_server) && [ -n "$p" ] && [ "$p" != "$old" ] && pm path android >/dev/null 2>&1; do
+    n=$((n-1)); [ $n = 0 ] && break; sleep 1
+  done
+  sleep 5
+  for a in $(awk '$2 ~ /MoseyApp\.apk$/ {print $2}' /proc/mounts | sort -u); do
+    d=${a%/*}; d=${d##*/}; rm -f /data/system/package_cache/*/$d-[0-9]*
+  done
+  log "framework back"
+fi
 # KernelSU/DFRoot can run service.sh more than once per boot (late load). Keep exactly one loop.
 if ps -A -o ARGS 2>/dev/null | grep -q '[w]hile true; do .*moseyrun'; then
   log "mosey_server loop already running; not starting another"

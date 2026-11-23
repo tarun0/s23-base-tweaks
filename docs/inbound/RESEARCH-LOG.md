@@ -88,3 +88,37 @@ SHA-256 `61f37ed96eb94b8ca7f90f65dab858aea58d74db5c961a8964d310dc45b3f5ee`.
   “already running” lines. The v1.0.1 guard works.
 * Shared source tree `<workdir>/src`: `SM-S911B_17_Opensource.zip`
   (641 MB) + unpacked tree (4.5 GB total). `SM-S928B` still pending.
+
+## 2026-11-24 01:20 — reboot recovery test + late-mount fix (module v1.0.2)
+
+Controlled reboot with no screen lock: USB returned after ~148 s, `input keyevent WAKEUP` +
+`wm dismiss-keyguard` + swipe, and root came back from DFRoot Start at Boot without a manual tap.
+The module log shows a **late** sequence: `service.sh` at 93 s (“Mosey not mounted”), `post-fs-data`
+mounted at 95 s, loop started at 112 s. A check at boot_completed was too early.
+
+The mount arriving after PackageManager’s scan is a real race on DFRoot’s soft reboot. `service.sh`
+v1.0.2 now waits up to 90 s for the mount, and if it was not present when the service started it
+restarts the framework once (`/dev/mosey_fw_restarted` marker) and drops the stale `package_cache`
+entry, so PMS rescans Mosey. Verified end state after recovery: `pm path`, `IMoseyService`, 1 daemon,
+9 mounts.
+
+## 2026-11-24 01:20 — research track (bg-5) results
+
+`docs/inbound/porting-map.md` (432 lines). Source acquired: `SM-S911BXXUAGZIF`, 672,580,936 B,
+SHA-256 `fb9abae2…a167`.
+
+* **Every RAW primitive OPAirDrop uses exists in the S911B tree**: `WMI_VDEV_TYPE_NDI`=7,
+  `mlme_get_vdev_types()`, mgmt_txrx, aux monitor RX (`dp_rx_mon_dest_1.0.c`), RX MAC filter, RAW
+  decap, NAN_DATA peers, ADDBA, and `wma_mon_mlme_vdev_up_send()`.
+* **None of the PAS/Wondertap layer exists** (`passthru`/`wonder` = 0 files); that layer is the port,
+  ~3,200 lines across 8 patches written for 6.6/peach-v2 and to be re-aimed at 5.15/qca6490.
+* **MVP-1** (discovery + a 4 KB file, OPAirDrop Stage 23) needs 3 of 8 patches: NDI lifecycle,
+  PAS→NDI firmware type, RAW TX, monitor RX.
+* Monitor is blocked **in source**: `hdd_set_monitor_mode_freq()` waits for a firmware vdev-UP event
+  that this firmware never sends.
+* Type 9 passthru does not exist here; NDI 0x7 is the right firmware identity.
+* owly’s own table marks WCN6855 / `17cb:1103` as “can’t create the monitor interface” — same wall.
+
+**Caveat:** the track’s first suggested test (create an NDI interface directly) is exactly what
+rebooted the phone in the 00:55 entry. The NDI test must go through the driver’s own create/START
+path after the build, not raw nl80211.

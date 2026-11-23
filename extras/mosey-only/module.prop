@@ -1,6 +1,6 @@
 id=mosey_airdrop
 name=Mosey AirDrop (S23 base)
-version=v1.0.1
-versionCode=101
+version=v1.0.2
+versionCode=102
 author=built for SM-S911U1
 description=AirDrop in Quick Share via Google's Mosey on a rooted Galaxy S23 base (SM-S911*). Runtime-only: the Mosey app is mounted into /system_ext from RAM, no Wi-Fi driver or firmware change. Quick Share then shows "Share with Apple devices". Reboot to undo.
