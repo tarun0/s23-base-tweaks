@@ -81,3 +81,10 @@ A late KernelSU/DFRoot load ran `service.sh` twice and started two `moseyrun` lo
 `mosey_server` processes. `extras/mosey-only/service.sh` now exits if a loop is already running; the
 phone was restarted with exactly one loop. Rebuilt module: `out/mosey-airdrop-v1.0.1.zip`,
 SHA-256 `61f37ed96eb94b8ca7f90f65dab858aea58d74db5c961a8964d310dc45b3f5ee`.
+
+## 2026-11-24 01:05 — guard verified; kernel sources arriving
+
+* Ran the installed `service.sh` twice: `mosey_server` count stayed **1**, and the log gained two
+  “already running” lines. The v1.0.1 guard works.
+* Shared source tree `<workdir>/src`: `SM-S911B_17_Opensource.zip`
+  (641 MB) + unpacked tree (4.5 GB total). `SM-S928B` still pending.
