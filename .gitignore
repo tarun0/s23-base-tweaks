@@ -1,0 +1,5 @@
+out/
+device/airdrop/
+*.ko
+.DS_Store
+extras/mosey-only/nl80211tool

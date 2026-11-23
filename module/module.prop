@@ -1,0 +1,6 @@
+id=s23_us_tweaks
+name=S23 US Tweaks
+version=v1.1.0
+versionCode=110
+author=dtechterminal (upstream), S23 US port
+description=S24 features on a rooted Galaxy S23 (SM-S911*, written for the US SM-S911U1). AirDrop first (Mosey-only on the S23 base, no Wi-Fi driver swap), then 6 GHz hotspot, camera, display, AI and battery. Runtime only, no flashing. Auto apply on reboot is off by default; open the module page.
