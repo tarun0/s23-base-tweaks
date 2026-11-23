@@ -49,10 +49,18 @@ tools/inbound/phone-run.sh "su -c '/data/local/tmp/inbound/nl80211tool addmon 0 
 
 ## Tracks
 
-| Track | Branch / worktree | Status |
-|---|---|---|
-| A monitor-bridge wonder | `inbound/monitor-wonder` | started |
-| B qcacld PAS/NDI | `inbound/pas-ndi` | started |
-| C newer Mosey app / flags | `inbound/mosey-app` | started |
-| D BLE discovery bridge | `inbound/ble` | started |
-| E protocol/porting analysis | `inbound/research` | started |
+| Track | Branch / worktree | Agent | Status |
+|---|---|---|---|
+| A monitor-bridge wonder | `inbound/monitor-wonder` | bg-1-06320ee6 | running |
+| B qcacld PAS/NDI | `inbound/pas-ndi` | bg-2-3a80979f | running |
+| C newer Mosey app / flags | `inbound/mosey-app` | bg-3-d141a17f | running |
+| D BLE discovery bridge | `inbound/ble` | bg-4-8ddb21ae | running |
+| E protocol/porting analysis | `inbound/research` | bg-5-5e060936 | running |
+
+## 2026-11-24 00:45 — tracks launched; outbound baseline re-verified
+
+* Worktrees: `s23-work/wt/{monitor-wonder,pas-ndi,mosey-app,ble,research}`.
+* Outbound still intact after Phase 0: root (`u:r:ksu:s0`), `pm path com.google.android.mosey`,
+  `IMoseyService/default: found`, the `moseyrun` loop and `mosey_server` running, Wi-Fi connected.
+* `tools/inbound/test-candidate.sh`: push + insmod + dmesg + rmmod harness for candidate `.ko`s
+  (uses the phone lock; `KEEP=1` leaves a module loaded for an interface test).
