@@ -327,3 +327,14 @@ works: Wi-Fi associates, `IMoseyService` stays up; rolled back to stock afterwar
 export `qca_s23_wonder_priv` or the Wondertap provider (0 matching symbols), so `wonder.ko` cannot
 attach to it. The PAS track is still building; this only validates that the PAS plumbing does not
 disturb normal Wi-Fi at load.
+
+## 2026-11-24 02:10 — both build tracks are compiling the S24 Wondertap provider
+
+* B (`pas-ndi`): `b6490-s24.log` is compiling the S24 qcacld and reached
+  `wlan_hdd_wondertap.o`; it added `src/pas-ndi-patch/s24_fwtype.py` and
+  `build/build-qca6490-s24.sh` (S24 tree + qca6490 + fwtype).
+* G (`s24-wondertap`): `build-qca6490-s24.sh` is compiling the patched S24 qcacld
+  (`bq24-control-patched.log`); `src/qcacld-patch/apply.sh` now takes `Q=` and requires the compat
+  header on the compile line.
+* Both converge on Samsung’s Wondertap provider for qca6490. No `.ko` yet; watcher `mw2b0pu4` is
+  armed for the next artifact.
