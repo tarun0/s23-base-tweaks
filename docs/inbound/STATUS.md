@@ -28,8 +28,16 @@ Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 | D BLE | **done — negative, AWDL mandatory** (`ble.md`, `src/bledrop`, `tools/inbound/ble`) |
 | E map | **done** — all RAW primitives present; PAS/Wondertap layer ~3,200 lines / 8 patches (`porting-map.md`) |
 | A monitor-wonder | **done (blocked).** RX works on any channel via `echo "<freq> 0" > /sys/class/net/mon0/monitor_mode_channel`; TX is discarded and the host vdev-up completion never runs. Monitor is a usable AWDL sniffer; the bridge is dead. `monitor-wonder.md` |
-| B pas-ndi | **control build validated** — `out/qca6490-control.ko` loads, Wi-Fi associates at 468 Mbps, NAN works; PAS/NDI patch build still running |
+| B pas-ndi | **control build validated** — `out/qca6490-control.ko` loads, Wi-Fi associates at 468 Mbps, NAN works; PAS/NDI patch build running |
+| G s24-wondertap | running — building Samsung's native Wondertap qca6490 + `wonder.ko` from the S24 source (which has the provider and a qca6490 profile) |
 | C mosey-app | **done — negative.** No newer app (16753 < 27391 and downgrade refused); `45713369` defaults true and is not the gate; Samsung GMS never starts its external-provider registry, so the Java provider is never bound. `mosey-app.md` |
+
+## Sources
+
+* `src/s23` — SM-S911B Android 17 (S911BXXUAGZIF), 672,580,936 B, kernel 5.15.197.
+* `src/s24` — SM-S928B Android 17 (S928BXXU6EZIF), 670,678,439 B, SHA-256 `1a9f026e…c6c7`, kernel
+  6.1.162. Has `vendor/qcom/opensource/wlan/wonder` + `wlan_hdd_wondertap.c` and
+  `qcacld-3.0/configs/qca6490_defconfig` (native Wondertap route).
 
 ## Next
 

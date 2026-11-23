@@ -445,3 +445,12 @@ safely through the framework rather than raw nl80211. It is **GO**:
 
 Consequence: MVP-1 (NDI lifecycle + PAS→NDI firmware type + RAW TX + aux RX) is worth building on this
 firmware. The NAN gate belongs in the eventual module (bind the ini and reload the driver once).
+
+## Addendum — 2026-11-24 01:45: the S24 tree is the Wondertap donor, and it targets qca6490
+
+`src/s24` (SM-S928BXXU6EZIF, Android 17, 670,678,439 B, SHA-256 `1a9f026e…c6c7`) contains the full
+Samsung Wondertap layer (`wlan_hdd_wondertap.c`, 2,235 lines), `qca-wifi-host-cmn/qdf/.../qdf_wondertap.h`
+and the `wonder/` driver, plus `qcacld-3.0/configs/qca6490_defconfig` and other qca6490 profiles. So
+there are two independent build routes: OPAirDrop's PAS→NDI patch on S911B (track B), or Samsung's
+native Wondertap from S24 built as qca6490 (track G). The latter risks the firmware refusing PAS vdev
+type 9 (OPAirDrop saw that on SM8750); the former avoids type 9 by mapping to NDI 7.
