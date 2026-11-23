@@ -386,3 +386,21 @@ needed for the wondertap path). G is iterating; B has its own S24 build in fligh
   declares the calls. The build tree’s copy (`/work/b24q/.../lim_utils.h`) is therefore stale or the
   patch removed the block. Re-copy the S24 `lim_utils.h` and add `-DDRIVER_PASSTHRU_MODE` (also needed
   for the definitions in `lim_utils.c`).
+
+## 2026-11-24 02:50 — track B final; the 5.15 kernel-API gap is the remaining build blocker
+
+B’s final state (branch `inbound/pas-ndi`, commit `9c4a532`):
+
+* `qca6490.ko` control: 0 errors, 493/493 imported CRCs match the phone, vermagic exact.
+* `qca6490-pas.ko`: same import set (ABI-neutral); loaded and Wi-Fi worked (runtime test in this repo).
+* `qca6490-s24pas.ko` (30,967,936 B): the S24 qcacld + qca6490 profile compiles with `errors=0`, but
+  modpost leaves **8 undefined 6.1 kernel APIs**:
+  `__page_frag_cache_drain`, `stack_trace_print`, `stack_trace_save_tsk`, `page_frag_alloc_align`,
+  `page_frag_free`, `dev_open`, `regulatory_set_wiphy_regd_sync`, `cfg80211_tid_to_link_map_change`.
+  These are kernel-side, not host-code: the S24 driver assumes 6.1.
+
+Conclusion: the S24 tree contains Samsung’s full PAS/wondertap implementation **including a qca6490
+profile**, so the host layer is solved; what remains is a 5.15 compat shim for those 8 symbols and then
+`wonder.ko`. Delegated to bg-8 (worktree `wt/pas-ndi`, clean): compat header / targeted patches,
+rebuild, `kocompat` gate (zero mismatches), then `wonder.ko` against the new `Module.symvers`.
+Nothing new was loaded on the phone; it stays on stock with outbound intact.

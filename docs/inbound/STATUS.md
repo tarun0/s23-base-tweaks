@@ -1,6 +1,6 @@
 # Inbound AirDrop — status dashboard
 
-Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
+Updated 2026-11-24 02:50. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 
 ## Working
 
@@ -28,8 +28,8 @@ Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 | D BLE | **done — negative, AWDL mandatory** (`ble.md`, `src/bledrop`, `tools/inbound/ble`) |
 | E map | **done** — all RAW primitives present; PAS/Wondertap layer ~3,200 lines / 8 patches (`porting-map.md`) |
 | A monitor-wonder | **done (blocked).** RX works on any channel via `echo "<freq> 0" > /sys/class/net/mon0/monitor_mode_channel`; TX is discarded and the host vdev-up completion never runs. Monitor is a usable AWDL sniffer; the bridge is dead. `monitor-wonder.md` |
-| B pas-ndi | **control build validated** — `out/qca6490-control.ko` loads, Wi-Fi associates at 468 Mbps, NAN works; PAS/NDI patch build running |
-| G s24-wondertap | running — building Samsung's native Wondertap qca6490 + `wonder.ko` from the S24 source (which has the provider and a qca6490 profile) |
+| B pas-ndi | **done (build).** Control and PAS stage-2a are ABI-exact (493/493 CRCs) and load; the S24 PAS driver compiles but has **8 unresolved 6.1 kernel symbols**. `pas-ndi.md` |
+| G s24-wondertap | iterating — Wondertap build failed 6 errors (missing `wlan_policy_mgr_api.h` include, stale `lim_utils.h`/`DRIVER_PASSTHRU_MODE`); S24 control runtime-validated |
 | C mosey-app | **done — negative.** No newer app (16753 < 27391 and downgrade refused); `45713369` defaults true and is not the gate; Samsung GMS never starts its external-provider registry, so the Java provider is never bound. `mosey-app.md` |
 
 ## Sources
@@ -41,9 +41,12 @@ Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 
 ## Next
 
-1. Finish the qca6490 **NDI + RAW TX** build (MVP-1: NDI lifecycle, `mlme_get_vdev_types` PAS→NDI,
-   RAW TX of a QoS DATA frame, aux RX). Test with `tools/inbound/test-candidate.sh` under the phone
-   lock; keep the stock module as the rollback.
-2. Port `wonder.ko` (6.6→5.15) and attach it to the PAS/NDI provider; Mosey then has its radio.
+1. **5.15 compat build (bg-8, running):** resolve the 8 undefined 6.1 kernel APIs
+   (`__page_frag_cache_drain`, `stack_trace_print`, `stack_trace_save_tsk`, `page_frag_alloc_align`,
+   `page_frag_free`, `dev_open`, `regulatory_set_wiphy_regd_sync`, `cfg80211_tid_to_link_map_change`)
+   with a compat header / targeted patches; require modpost zero undefined and `kocompat` zero CRC
+   mismatches. Then build `wonder.ko` against the new `Module.symvers`.
+2. When that is green: swap the driver with `KEEP=1`, load `wonder.ko`, start `mosey_server`, and test
+   Mac → S23 (Finder AirDrop). Keep the stock module as rollback.
 3. Keep the NAN ini gate in the final module (bind + one driver reload).
 4. Re-verify outbound after each step; every experiment commits with its revert.
