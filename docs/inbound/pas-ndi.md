@@ -261,7 +261,36 @@ does for `kiwi_v2`) — applies unchanged. `build/build-qca6490-s24.sh` does exa
 which turns the hard-coded `WLAN_VDEV_MLME_TYPE_PASSTHRU` (9) into the same `passthru_fwtype`
 parameter, defaulting to **7 (NDI)**.
 
-Build outcome: see §5a.1.
+### 5a.1 Build outcome (after the 5.15 kernel-API work)
+
+The first cut of this build compiled (`errors=0`) but left **8 undefined kernel symbols** in modpost
+(`__page_frag_cache_drain`, `stack_trace_print`, `stack_trace_save_tsk`, `page_frag_alloc_align`,
+`page_frag_free`, `dev_open`, `regulatory_set_wiphy_regd_sync`, `cfg80211_tid_to_link_map_change`).
+They are resolved now; the full reasoning, 5.15 source references, the exact replacement per symbol
+and the CRC tables live in **`docs/inbound/kernel-compat.md`**. Summary:
+
+```
+make exit=0  errors=0  undefined=0
+/out/qca6490-s24pas-kapi.ko   30,973,768 B
+sha256 c22efc4a6eba37af59dbbe2486801021f4577cf99cd3fef032e4db2f63100879
+vermagic=5.15.197-android13-8-34343818-abS911U1UEU8GZIF SMP preempt mod_unload modversions aarch64
+name=qca6490   parm(passthru_fwtype)=7 (NDI)
+kocompat: 504 imports, 0 CRC mismatches, 0 not seen in target
+```
+
+Two build knobs changed with it:
+
+* the S24 host code only compiles with 11be/MLO **on** (`policy_mgr_*_ml_*` and
+  `lim_update_passthru_config` are `#ifdef WLAN_FEATURE_11BE_MLO`), so the build passes
+  `CONFIG_WLAN_FEATURE_11BE=y CONFIG_WLAN_FEATURE_11BE_MLO=y CONFIG_WLAN_UMAC_MLO_MAX_DEV=3` as a
+  build-only shim (`MLO_CFG`); the one 802.11be cfg80211 hook stays a runtime stub.
+* `tools/symvers.py` now also harvests module **exports** (`--exports/--exports-only`), which is
+  where the cfg80211/mac80211 APIs come from (see `tools/inbound/symvers-refresh.sh`). Without that
+  half of the phone's ABI, `regulatory_set_wiphy_regd_sync` had no CRC and `wonder.ko` could not link.
+
+Build tree note: the build now works in **`/work/b24k`**, a fresh copy of `/work/s24/...`, because
+`src/qcacld-patch/apply.sh` used to hard-code `/work/b24` and a second agent patching the same
+host-code tree could edit it underneath the build. `apply.sh` takes the root as `$1` now.
 
 ## 6. Firmware risk assessment (qca6490 vs the SM8750 OPAirDrop used)
 
@@ -275,16 +304,22 @@ Build outcome: see §5a.1.
 | **ADDBA / native REO** | `cdp_addba_*` and `rx_decap_type` exist; REO/RXDMA ring selection for a *non-STA* peer on this DP is the least-trodden path. OPAirDrop needed stage 56D to get it working on SM8750. High effort, but a throughput problem, not a functional one — their stage 23 shows a 4 KB AirDrop transfer completing over the monitor path alone. |
 | CFI | `CONFIG_CFI_CLANG=y` on this kernel. Any ported file must be compiled with the same r450784e clang, and any new indirect call across the cnss2 boundary keeps the AGENTS.md warning (`build/cc16wrap.sh`) alive. |
 
-## 7. wonder.ko / level of the candidate driver
+## 7. wonder.ko
 
-* `wonder` is **not** in the S911B tree (grep: nothing). It comes from the S24 (SM-S928B) tree's
-  `vendor/qcom/opensource/wlan/wonder`, exactly as `build/build-wonder.sh` assumes, and the repo's
-  `src/wonder-patch/*.c` already adapt it. `SM-S928B_17_Opensource.zip` (uploadId 14340) is downloaded
-  for that. Without S928B extracted, `wonder.ko` cannot be built tonight.
-* `wonder_main.c` returns `-ENODEV` unless a wondertap provider registered (`qca_s23_wonder_priv`);
-  a qca6490 build has none. So a *minimal* wonder.ko for this phone must either (a) get the
-  `wlan_hdd_wondertap.c` provider ported in, or (b) have its provider lookup replaced by the
-  monitor/RAW bridge. Neither is a one-hour job.
+* `wonder` is **not** in the S911B tree; it comes from the S24 (SM-S928B) tree's
+  `vendor/qcom/opensource/wlan/wonder`, and the repo's `src/wonder-patch/*.c` adapt it to 5.15
+  (no `link_sta->deflink`, plus the `set_rts_threshold`/`HAS_RATE_CONTROL` bits 5.15 mac80211 wants).
+* **It builds now**: `out/wonder.ko`, 116,952 B,
+  sha256 `b0293b6f1f198a950ee6618d4a97b05c7e17749c78e1cb7670d65f018c04ef7c`,
+  vermagic identical to the phone's, `errors=0`, `undefined=0`, `depends=mac80211,cfg80211,qca6490`.
+  kocompat: 88 imports, 0 CRC mismatches, 1 "not seen" — `qca_s23_wonder_priv`, which is the symbol
+  *our* driver exports; its `__versions` entry and the driver's `__crc_qca_s23_wonder_priv` are both
+  `0x2f7c5740`. Details in `docs/inbound/kernel-compat.md` §6.
+* It needed one more kernel symbol than the driver did: `dev_set_mtu()` in `wonder_tx_setup()`, same
+  "exported by 5.15, imported by no shipped module" problem → `s23_compat_dev_set_mtu()`.
+* `wonder_main.c` still returns `-ENODEV` unless the wondertap provider is registered
+  (`qca_s23_wonder_priv`), i.e. wonder.ko is only useful once the qca6490 driver is loaded and its
+  wondertap adapter exists. Building/linking is not the same as working.
 
 ## 8. What is actually required for a PAS/NDI AWDL qca6490 driver
 
@@ -307,6 +342,29 @@ Realistic estimate: steps 1-5 ≈ the bulk of OPAirDrop's 44-file set; weeks, no
 needs a phone cycle. Tonight's honest deliverable is therefore the infrastructure + the control build
 + this map.
 
+### 8.1 Status after the kernel-API work (what is left for a phone test)
+
+Done and verified without the phone:
+
+* [x] `qca6490-s24pas-kapi.ko` — compiles, 0 undefined, 0 CRC mismatches, exact vermagic
+* [x] `wonder.ko` — compiles, 0 undefined, 0 CRC mismatches, provider export/import CRC matches
+* [x] `passthru_fwtype` (default 7 = NDI) present as a module parameter
+* [x] `qca_s23_wonder_priv` exported by the driver (`EXPORT_SYMBOL_GPL`, CRC `0x2f7c5740`)
+
+Still open (in order):
+
+1. **Load the driver on the phone** — untested, and it is the first thing that can fail for reasons a
+   build cannot see: module signature (`CONFIG_MODULE_SIG=y`, not forcing), CFI type hashes across
+   the cnss2 boundary, and the PAS adapter itself. This is the step that needs the user's go-ahead.
+2. **Wondertap vdev creation** — `passthru_fwtype=7` = NDI; the firmware must accept NDI while STA is
+   associated on ch 149. Unknown.
+3. **RAW DATA TX** (`frame_type=1`) on that vdev, **RX MAC matcher**
+   (`WMI_VDEV_ADD_MAC_ADDR_TO_RX_FILTER`), **monitor tap while STA is up**. All firmware-side unknowns.
+4. **Throughput** — NAN_DATA peer, `rx_decap_type=raw`, ADDBA, native REO. Not started.
+5. **Host-side gaps of this build** (see `kernel-compat.md` §5): netdev notifier chain skipped for the
+   wondertap `dev_open`/`dev_set_mtu`, `qdf_print_thread_trace()` degraded to `dump_stack()`,
+   local page-frag implementation, 11be/MLO compiled in as a build-only shim.
+
 ## 9. Hand-off to the main agent
 
 ```sh
@@ -314,14 +372,21 @@ needs a phone cycle. Tonight's honest deliverable is therefore the infrastructur
 cd "<workdir>/wt/pas-ndi"
 export PATH=/opt/homebrew/bin:$PATH
 
-# 1. control driver artefact (stock qca6490, S911B source, phone CRCs)
-ls -l out/qca6490.ko && strings out/qca6490.ko | grep -E '^vermagic=|^name='
+# 1. the two artefacts
+ls -l out/qca6490-s24pas-kapi.ko out/wonder.ko
+strings out/qca6490-s24pas-kapi.ko | grep -E '^vermagic=|^name=|^parm=passthru'
 
-# 2. the CRC verdict that matters before any insmod: every imported symbol of the candidate must have
-#    the same CRC as the phone's stock module
-python3 -I tools/kocompat.py ../src/phone-mods/v out/qca6490.ko     # expect: all CRCs agree
-#   and, if the phone's modules change, regenerate:
-python3 -I tools/symvers.py out/Module.symvers.stock ../src/phone-mods/v/*.ko ../src/phone-mods/s/*/*.ko
+# 2. the CRC verdict that matters before any insmod: every imported symbol of both modules must agree
+#    with the CRC the phone's own modules were linked against
+python3 -I tools/kocompat.py ../../src/phone-mods out/qca6490-s24pas-kapi.ko out/wonder.ko
+#    expect: 504/88 imports, 0 CRC mismatches; wonder's single "unseen" symbol is qca_s23_wonder_priv,
+#    which the driver above exports (CRC 0x2f7c5740 on both sides).
+
+# 3. rebuild both (container s23kbuild-amd64, volume s23kvol; needs /work/s24 + /work/out23v)
+#    docker exec <ctr> sh -c 'B=/work/b24k JOBS=8 bash /repo/build/build-qca6490-s24.sh'
+#    docker exec <ctr> sh -c 'Q=/work/b24k JOBS=8 bash /repo/build/build-wonder.sh'
+#    if the phone's module set changes, refresh the CRCs first:
+#    tools/inbound/symvers-refresh.sh ../../src/phone-mods out/symvers   (then copy into the volume)
 ```
 
 Not to be done without the user's explicit go-ahead: `insmod` on the phone, any firmware blob change,
