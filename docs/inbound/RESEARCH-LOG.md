@@ -47,6 +47,26 @@ tools/inbound/phone-run.sh "su -c 'sh /data/local/tmp/inbound/monitor-probe.sh'"
 tools/inbound/phone-run.sh "su -c '/data/local/tmp/inbound/nl80211tool addmon 0 mon0; ip link set mon0 up; /data/local/tmp/inbound/inject capture mon0 4'"
 ```
 
+## 2026-11-24 00:36–01:00 — Track D: BLE advertisement (negative, decisive)
+
+Full write-up: [`ble.md`](ble.md). Built `net.s23tweaks.bledrop` (`src/bledrop/`, 17 KB APK), which
+advertises byte-for-byte what Mosey's `btn.v()` advertises, optionally with `_airdrop._tcp` mDNS and an
+HTTP listener. Installed via `tools/inbound/ble/run-test.sh`, removed afterwards.
+
+| # | Phone advertises | Mac (`sharingd`, debug capture) | Finder AirDrop |
+|---|---|---|---|
+| A | Mosey body `05 12 00*8 01 <8 random> 00`, FCF1 UUID, 31-byte record | 0 `AirDropNW.BLE` messages; body never seen | No People Found |
+| B | A + mDNS `_airdrop._tcp` `flags=489` + HTTP on 8653 | mDNSResponder sees it on en0 (`dns-sd`: `Add 2 14 … bledrop`), `sharingd` logs `AWDL not yet available for serviceName` 75 ms later | No People Found |
+| C | Apple's exact layout `05 12 40 aabbcc 00000000 03 1122334455667788 00` | 0 `AirDropNW.BLE` messages | No People Found |
+
+Apple's Type-5 body layout (recovered from the Mac's own advertisement): flags (0x40 = temp auth tag) /
+3-byte auth tag / 4-byte contact hash / version 0x03 / four 16-bit AirDrop-ID hashes / 0x00. Mosey sends
+the same 18-byte body with flags 0, no auth tag, version 0x01 and random hashes.
+**The Mac's AirDrop peer list comes only from the Bonjour (`AirDropNW.Discovery`) browser and drops
+non-AWDL endpoints; a BLE-only advertisement or mDNS over Wi-Fi cannot make it list the phone. AWDL
+frames are mandatory.** Mosey's receive path is otherwise complete (mDNS + `/Discover` `/Ask` `/Upload`
+HTTP server); the missing piece is the interface it publishes on.
+
 ## Tracks
 
 | Track | Branch / worktree | Agent | Status |
@@ -54,7 +74,7 @@ tools/inbound/phone-run.sh "su -c '/data/local/tmp/inbound/nl80211tool addmon 0 
 | A monitor-bridge wonder | `inbound/monitor-wonder` | bg-1-06320ee6 | running |
 | B qcacld PAS/NDI | `inbound/pas-ndi` | bg-2-3a80979f | running |
 | C newer Mosey app / flags | `inbound/mosey-app` | bg-3-d141a17f | running |
-| D BLE discovery bridge | `inbound/ble` | bg-4-8ddb21ae | running |
+| D BLE discovery bridge | `inbound/ble` | bg-4-8ddb21ae | **done — negative: BLE and mDNS-over-Wi-Fi ignored; AWDL mandatory** |
 | E protocol/porting analysis | `inbound/research` | bg-5-5e060936 | running |
 
 ## 2026-11-24 00:45 — tracks launched; outbound baseline re-verified
