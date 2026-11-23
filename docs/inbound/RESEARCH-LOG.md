@@ -338,3 +338,10 @@ disturb normal Wi-Fi at load.
   header on the compile line.
 * Both converge on Samsung’s Wondertap provider for qca6490. No `.ko` yet; watcher `mw2b0pu4` is
   armed for the next artifact.
+
+## 2026-11-24 02:20 — S24-tree qca6490 control validated
+
+`wt/s24-wondertap/out/qca6490-s24-control.ko` (27 MB, exact vermagic, `name=qca6490`, built from the
+S24 qcacld with the S23 cnss compat patch against the 5.15 kernel tree) loads and works: Wi-Fi
+associates, `IMoseyService` up; rolled back to stock. The S24-tree toolchain is validated for the
+Wondertap variant, which is compiling now (`bq24-wondertap.log`).
