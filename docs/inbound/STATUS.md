@@ -29,7 +29,7 @@ Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 | E map | **done** — all RAW primitives present; PAS/Wondertap layer ~3,200 lines / 8 patches (`porting-map.md`) |
 | A monitor-wonder | running — monitor is blocked in the source; expect a negative or a driver-only path |
 | B pas-ndi | running — building qca6490 from `src/s23`, Docker volume `s23kvol` (`b23pas`), clang + stock symvers ready |
-| C mosey-app | running — newer Mosey/phenotype and GMS provider binding |
+| C mosey-app | **done — negative.** No newer app (16753 < 27391 and downgrade refused); `45713369` defaults true and is not the gate; Samsung GMS never starts its external-provider registry, so the Java provider is never bound. `mosey-app.md` |
 
 ## Next
 

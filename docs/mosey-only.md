@@ -74,7 +74,9 @@ through a real `wonder` radio interface (AWDL/Wondertap on the S24). This phone 
   interface; the stock `qca6490` driver does not implement the `0x1A11` vendor commands the daemon
   needs.
 * GMS's external-provider flags do not change this: GMS advertises its own Nearby provider, not Mosey's
-  radio.
+  radio. On Samsung builds GMS never starts its external-provider registry at all, so the Java Mosey
+  app's provider is never bound; MCF talks to the native `mosey_server` instead (see
+  [inbound/mosey-app.md](inbound/mosey-app.md)).
 
 Getting inbound requires one of:
 

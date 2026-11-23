@@ -221,3 +221,40 @@ the phone is useful as OPAirDrop’s **firmware identity** for the AWDL backend,
 interop channel.
 
 Also: after the driver reload the wiphy index is `phy1`; `monitor-probe.sh` now auto-detects it.
+## 2026-11-24 00:30–01:10 — Track C: newer Mosey app + Phenotype (branch `inbound/mosey-app`)
+
+Pulled `thelok1s/mosey-extended` @ `7656696` (33 MB base.apk + 3 splits + `phenotype_patch.db`);
+compared it against the installed 27391 build with jadx and `aapt2`; then three phone experiments
+(package event, app downgrade attempt, app launch) and a correctly-linked Phenotype patch.
+
+**Verdict: a newer app or a flag patch does not fix inbound.** Key facts (details and commands in
+[`mosey-app.md`](mosey-app.md)):
+
+* The repo's app is **older**: `versionCode 16753 / 1.0.884643880 / targetSdk 36` vs the installed
+  `27391 / 1.0.927074190 / targetSdk 37`. `pm install-commit` refuses it for a preloaded system app:
+  `INSTALL_FAILED_VERSION_DOWNGRADE`.
+* Manifest and the Apple-BLE advertisement (`addManufacturerData(76, …)` + service `FCF1` in
+  `btn.java`/`bna.java`) are byte-for-byte equivalent; the app has **no Wi-Fi Aware/NAN** at all
+  (BLE advertise + `NsdManager` + IP).
+* aconfig `45713369` (which gates every `Mosey invoking …` provider method) **defaults to true** in both
+  builds (`a.c(…, "45713369", true)`) and has no Phenotype override → not a blocker. Its config package
+  `mosey_app_android#com.google.android.mosey` (id 1638) is already registered, so "launch the app once"
+  is not a missing step either (verified by starting the process; nothing changed).
+* GMS resolves the provider (`cmd package query-services -a com.google.android.nearby.SHARING_PROVIDER`
+  → exactly 1, enabled, `PROVIDER_VERSION=1` ∈ accepted `{1,2}`) and holds the bind permission, but
+  **never binds it**. The binder is GMS's external-provider registry (`evsg.a` →
+  `btnc.e(… "NearbyExternalProviderRegistry")`), and the registry is only started by
+  `NearbySharingChimeraService.ae()`, i.e. when GMS's *own* Nearby Sharing has a foreground sharing
+  state. That log line (`Starting external provider registry if not running`) **never appears** on this
+  phone; on Samsung GMS's tile is disabled ("Disabled Nearby Share tile on Samsung SDK device") and
+  `com.samsung.android.app.sharelive` only binds GMS as an `ExternalClientBridge` *client*.
+* Phenotype patch (`sharing_package_whitelist_check_bypass=1` + `sharing_enable_debug_logs=1`, linked to
+  the live `committed_experiment_state_id` 689580, DB backed up first) changed nothing — no bind, no
+  advertiser. Also learned: the live DB is `/data/data/com.google.android.gms/databases/phenotype.db`
+  (23.6 MB); `/data/user_de/0/…/phenotype.db` is an 81 KB stale leftover, and an override is only read
+  when linked through `experiment_states_to_overrides`.
+
+All phone changes were reverted (`pm uninstall com.google.android.mosey` → system 27391 restored;
+override rows 3/4 and their links deleted; `/data/local/tmp` cleaned). `mosey_airdrop` was not modified
+and its three mounts were verified intact at the end.
+
