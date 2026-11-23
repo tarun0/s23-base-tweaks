@@ -120,6 +120,46 @@ static int cmd_attrs(int cmd, unsigned int phy, const char *name, int iftype,
 	return r;
 }
 
+/* NL80211_CMD_GET_INTERFACE -> NL80211_ATTR_WIPHY_FREQ, or -errno */
+static int get_freq(unsigned int ifindex)
+{
+	struct { struct nlmsghdr n; struct genlmsghdr g; char b[128]; } req;
+	char buf[8192];
+	struct sockaddr_nl sa = { .nl_family = AF_NETLINK };
+	struct iovec iov;
+	struct msghdr msg;
+	int r;
+
+	memset(&req, 0, sizeof(req));
+	req.n.nlmsg_len = NLMSG_LENGTH(GENL_HDRLEN);
+	req.n.nlmsg_type = fam;
+	req.n.nlmsg_flags = NLM_F_REQUEST;
+	req.n.nlmsg_seq = seq++;
+	req.g.cmd = NL80211_CMD_GET_INTERFACE;
+	req.g.version = 1;
+	put_u32(&req.n, sizeof(req), NL80211_ATTR_IFINDEX, ifindex);
+	memset(&msg, 0, sizeof(msg));
+	iov.iov_base = &req; iov.iov_len = req.n.nlmsg_len;
+	msg.msg_name = &sa; msg.msg_namelen = sizeof(sa); msg.msg_iov = &iov; msg.msg_iovlen = 1;
+	if (sendmsg(fd, &msg, 0) < 0) return -errno;
+	r = recv(fd, buf, sizeof(buf), 0);
+	if (r < 0) return -errno;
+	for (struct nlmsghdr *h = (struct nlmsghdr *)buf; NLMSG_OK(h, r); h = NLMSG_NEXT(h, r)) {
+		struct genlmsghdr *g;
+		struct nlattr *a;
+		int len;
+		if (h->nlmsg_type == NLMSG_ERROR) return ((struct nlmsgerr *)NLMSG_DATA(h))->error;
+		if (h->nlmsg_type != fam) continue;
+		g = NLMSG_DATA(h);
+		len = h->nlmsg_len - NLMSG_LENGTH(GENL_HDRLEN);
+		a = (struct nlattr *)((char *)g + GENL_HDRLEN);
+		for (; NLA_OK(a, len); a = NLA_NEXT(a, len))
+			if (a->nla_type == NL80211_ATTR_WIPHY_FREQ)
+				return *(unsigned int *)((char *)a + NLA_HDRLEN);
+	}
+	return -ENOENT;
+}
+
 int main(int argc, char **argv)
 {
 	struct sockaddr_nl sa = { .nl_family = AF_NETLINK };
@@ -143,6 +183,15 @@ int main(int argc, char **argv)
 		unsigned int idx = if_nametoindex(argv[2]);
 		if (!idx) { fprintf(stderr, "no interface %s\n", argv[2]); return 1; }
 		r = cmd_attrs(NL80211_CMD_SET_WIPHY, (unsigned)-1, NULL, 0, idx, atoi(argv[3]), NULL);
+	} else if (!strcmp(argv[1], "setphy") && argc == 4) {
+		r = cmd_attrs(NL80211_CMD_SET_WIPHY, atoi(argv[2]), NULL, 0, 0, atoi(argv[3]), NULL);
+	} else if (!strcmp(argv[1], "getchan") && argc == 3) {
+		unsigned int idx = if_nametoindex(argv[2]);
+		if (!idx) { fprintf(stderr, "no interface %s\n", argv[2]); return 1; }
+		r = get_freq(idx);
+		if (r <= 0) { fprintf(stderr, "getchan: %s (%d)\n", strerror(-r), -r); return 1; }
+		printf("%d\n", r);
+		return 0;
 	} else if (!strcmp(argv[1], "getphy") && argc == 3) {
 		char p[64], b[64];
 		FILE *f;
