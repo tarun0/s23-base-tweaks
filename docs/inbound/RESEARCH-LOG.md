@@ -148,3 +148,34 @@ Two `service.sh` instances started concurrently leave exactly **1** loop shell a
 `mosey_server`; the log shows one taking the lock and the other seeing the existing loop. Added
 `tools/inbound/root-if-needed.sh`, which waits for USB, wakes/unlocks, and taps DFRoot’s LAUNCH ROOT
 when KernelSU userspace did not come up by itself.
+
+## 2026-11-24 01:50 — BREAKTHROUGH: NAN/NDI works once the ini enables it
+
+The stock ini had no `gEnableNanSupport`; the driver default is off, so Wi-Fi Aware attach failed with
+`os_if_process_nan_enable_req: Unable to send NAN Enable request`. `tools/inbound/nan-enable-test.sh`
+bind-mounts a copy of `/vendor/etc/wifi/qca6490/WCNSS_qcom_cfg.ini` with:
+
+```
+gEnableNanSupport=1
+genable_nan_datapath=1
+```
+
+and reloads `qca_cld3_qca6490.ko`. `tools/inbound/nan-test` (a 12 KB Wi-Fi Aware app) then attaches
+and publishes successfully:
+
+```
+NANTest: available=true ... attached ... publish started
+qca6490: target_if_nan_dmesg_handler: NAN_ENABLE status=0 (0 == success)
+qca6490: hdd_ndi_drv_ndi_create_rsp_handler: NDI interface successfully created
+qca6490: NAN_START_CLUSTER cluster_addr=xx:xx:xx:xx:xx:xx
+qca6490: NDP_MY_COMMITTED_SCHEDULE mhz=2437 ... / mhz=5745 ...
+qca6490: NAN_PUB_START handle=1
+```
+
+`ip link` shows `wifi-aware0` and **`aware_data0`** (NDI, `xx:xx:xx:xx:xx:xx`). Wi-Fi stayed
+connected to the home 5 GHz Wi-Fi (STA+NAN concurrency works). This is the exact primitive OPAirDrop uses, and it
+means the firmware does complete a non-STA vdev UP and schedules channel 149 slots.
+
+**State:** the ini bind and the reloaded driver are live until the next reboot; a reboot restores
+stock. Re-run `tools/inbound/nan-enable-test.sh` to restore it. The outbound AirDrop module is
+unaffected.
