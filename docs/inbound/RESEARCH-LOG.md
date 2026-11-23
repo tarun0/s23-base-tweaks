@@ -71,7 +71,7 @@ HTTP server); the missing piece is the interface it publishes on.
 
 | Track | Branch / worktree | Agent | Status |
 |---|---|---|---|
-| A monitor-bridge wonder | `inbound/monitor-wonder` | bg-1-06320ee6 | running |
+| A monitor-bridge wonder | `inbound/monitor-wonder` | bg-1-06320ee6 | **done (blocked)** — RX + channel work via sysfs; TX on mon0 is discarded (host vdev-up missing) |
 | B qcacld PAS/NDI | `inbound/pas-ndi` | bg-2-3a80979f | running |
 | C newer Mosey app / flags | `inbound/mosey-app` | bg-3-d141a17f | running |
 | D BLE discovery bridge | `inbound/ble` | bg-4-8ddb21ae | **done — negative: BLE and mDNS-over-Wi-Fi ignored; AWDL mandatory** |
@@ -270,3 +270,31 @@ USB/adb drop that killed the foreground shell. `test-qca-driver.sh` now retries 
 adb blip cannot kill a swap/rollback.
 
 The S911B build toolchain is therefore validated for the PAS/NDI step.
+### Correction — 2026-11-24 (track A, `inbound/monitor-wonder`) — read this before trusting the table above
+
+Three of the Phase-0 conclusions were wrong, and they were wrong because of one detail: the sysfs
+bandwidth argument.
+
+* **The monitor vdev does capture real frames on any channel we choose.** The sysfs file takes
+  `"<freq_mhz> <ch_width_enum>"` (0 = 20 MHz), not MHz. Phase 0 wrote `20`, the driver answered
+  `wlan_hdd_set_mon_chan: invalid BW received 20`, and the sysfs store returned the byte count anyway,
+  so the write looked successful. With `echo "5745 0" > /sys/class/net/mon0/monitor_mode_channel`:
+  161 frames in 6 s on 5745, 124 frames in 5 s on 2437 (77 beacons), radiotap channel field = the
+  requested channel, `rx_packets` climbing. `send_vdev_start_cmd_tlv: vdev_id 1 freq 5745 …` in dmesg.
+* **`setchan`/`setphy` `EBUSY` is cfg80211, not the driver.** `cfg80211_set_monitor_channel()` refuses
+  while any non-monitor wdev exists (`wlan0`, `p2p0`, `wifi-aware0`) — with the interface down and
+  Wi-Fi off too. nl80211 channel set is therefore impossible on this phone, but the driver's own
+  sysfs path is not.
+* **The monitor interface is RX-only anyway.** TX on `mon0` is discarded: 25 probe requests produced
+  0 `tx_packets`, 0 `tx_dropped`, and no probe response to `mon0`'s MAC, while the driver never logs
+  `monitor mode vdev up completed` and instead times out after 12 s
+  (`wlan_hdd_set_mon_chan: monitor vdev up event time out vdev id: 1`), leaving `operstate=down`.
+  The host-side vdev-up completion is the real blocker, not the radio.
+* Also: each monitor create/delete cycle leaks a policy-manager "sta session"; after ~4 the driver
+  refuses `addmon` with `policy_mgr_check_num_of_sta_sessions: cannot add monitor mode, due to 4 sta
+  interfaces` (Wi-Fi toggle does not clear it, driver reload/reboot does). And the wiphy index is not
+  always 0 — read `/sys/class/ieee80211/phy*/index`.
+
+Detail, commands, dmesg and the source-level trace: [`monitor-wonder.md`](monitor-wonder.md).
+
+
