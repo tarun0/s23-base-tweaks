@@ -426,3 +426,17 @@ Nothing new was loaded on the phone; it stays on stock with outbound intact.
   implementations of the 8 APIs, resolving only through symbols the phone’s modules already publish
   (`__alloc_pages`, `__free_pages`, `regulatory_set_wiphy_regd`, `dump_stack`, rtnl), with call-site
   renaming to `s23_compat_*`. Build/validation next.
+
+## 2026-11-24 03:10 — wonder.ko passes the phone CRC gate
+
+`kocompat` on G’s rebuilt `wonder.ko` against the phone’s 366 modules:
+
+```
+wonder.ko: 74 imports, 0 CRC mismatches, 1 not seen in target; depends=qca6490;
+vermagic=5.15.197-android13-8-34343818-abS911U1UEU8GZIF SMP preempt mod_unload modversions aarch64
+   unseen qca_s23_wonder_priv
+```
+
+The only unseen symbol is the provider our driver exports. So the wonder module is **ready**; the sole
+remaining gate is a driver module that loads (0 undefined symbols) and exports `qca_s23_wonder_priv`
+with CRC `2f7c5740`. G’s NDI/FW-type build is compiling; bg-8’s 8-symbol compat build is the other path.
