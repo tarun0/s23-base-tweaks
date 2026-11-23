@@ -404,3 +404,13 @@ profile**, so the host layer is solved; what remains is a 5.15 compat shim for t
 `wonder.ko`. Delegated to bg-8 (worktree `wt/pas-ndi`, clean): compat header / targeted patches,
 rebuild, `kocompat` gate (zero mismatches), then `wonder.ko` against the new `Module.symvers`.
 Nothing new was loaded on the phone; it stays on stock with outbound intact.
+
+## 2026-11-24 02:55 — convergence: both S24 builds export the Wondertap provider
+
+* B `qca6490-s24pas.ko` (30,967,936 B) and G `qca6490-wondertap.ko` (30 MB, rebuilt with 11be/MLO)
+  both export `qca_s23_wonder_priv` (`__ksymtab_gpl` + CRC), so `wonder.ko` can bind to either.
+* Both have the **identical 8 undefined 6.1 kernel APIs** (`__page_frag_cache_drain`,
+  `stack_trace_print`, `stack_trace_save_tsk`, `page_frag_alloc_align`, `page_frag_free`, `dev_open`,
+  `regulatory_set_wiphy_regd_sync`, `cfg80211_tid_to_link_map_change`). The host/PAS/Wondertap layer is
+  therefore solved; one 5.15 shim unblocks both builds.
+* bg-8 owns that shim and the `wonder.ko` build. Phone remains on stock; nothing loaded.
