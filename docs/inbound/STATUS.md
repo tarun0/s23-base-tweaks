@@ -18,7 +18,7 @@ Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 * Stock **monitor** vdev never reaches UP (address `EBUSY`; `policy_mgr` refuses it alongside STA/NAN).
 * **BLE-only** and **mDNS over Wi-Fi** are ignored by the Mac; its AirDrop list comes from the
   Bonjour/AWDL browser and drops non-AWDL endpoints. See `ble.md`.
-* The Mac (macOS 27.2.1) still uses **AWDL** in `sharingd`, not NAN.
+* The Mac (macOS 27.2.1) still uses **AWDL** in `sharingd`, not NAN. **AWDL RX is proven** on the phone: mon0 on 5745 captures the Mac's 1,156-byte Apple action frames (`7f 00 17 f2 …`). TX on mon0 is discarded, so a wonder/NDI RAW-TX backend is the missing piece.
 * Type 9 passthru does not exist in this qcacld; **NDI 0x7** is the firmware identity.
 
 ## Tracks

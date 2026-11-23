@@ -98,7 +98,7 @@ static void sniff(const char *ifn, int secs, const unsigned char *match)
 	int s = open_if(ifn), total = 0, shown = 0, bc = 0, other = 0;
 	time_t end = time(NULL) + secs;
 	int hist[4][16]; memset(hist, 0, sizeof(hist));
-	int to_us = 0, presp = 0;
+	int to_us = 0, presp = 0, shown_act = 0;
 	unsigned short fseen = 0; int fn = 0;
 	if (s < 0) { perror("socket"); return; }
 	setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
@@ -122,6 +122,13 @@ static void sniff(const char *ifn, int secs, const unsigned char *match)
 				to_us++;
 				printf("  frame to us: subtype %d len %d\n", st, r - rl);
 			}
+		}
+		if (t == 0 && st == 13 && shown_act < 12 && r - rl >= 24 + 8) {
+			/* action frame: print source and the first 8 body bytes (AWDL uses Apple OUI 00:17:f2) */
+			printf("  act: src %02x:%02x:%02x:%02x:%02x:%02x len %d body %02x %02x %02x %02x %02x %02x %02x %02x\n",
+			       fr[10], fr[11], fr[12], fr[13], fr[14], fr[15], r - rl,
+			       fr[24], fr[25], fr[26], fr[27], fr[28], fr[29], fr[30], fr[31]);
+			shown_act++;
 		}
 		if (t == 0 && st == 8) {   /* beacon */
 			bc++;

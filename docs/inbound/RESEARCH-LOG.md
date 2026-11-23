@@ -298,3 +298,13 @@ bandwidth argument.
 Detail, commands, dmesg and the source-level trace: [`monitor-wonder.md`](monitor-wonder.md).
 
 
+
+## 2026-11-24 01:30 — AWDL RX confirmed from the Mac
+
+With `mon0` tuned via `echo "5745 0" > /sys/class/net/mon0/monitor_mode_channel` and Finder's AirDrop
+open, the sniffer captured 27–52 Apple action frames in 20–35 s:
+`body 7f 00 17 f2 08 10 03 00` (vendor action, Apple OUI), 1,156 bytes, from `xx:xx:xx:xx:xx:xx`
+(the Mac's AWDL MAC). Full output: [`awdl-capture-5745.txt`](awdl-capture-5745.txt).
+
+This proves the radio can receive AWDL on channel 149. TX on `mon0` is the blocker (host vdev-up
+completion missing), so the wonder/NDI backend with RAW TX remains the required piece.
