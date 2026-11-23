@@ -319,3 +319,11 @@ completion missing), so the wonder/NDI backend with RAW TX remains the required 
   ~8 s.
 * Each `mon0` create/delete leaks a policy-manager STA session; after ~4 cycles `addmon` fails with
   “cannot add monitor mode, due to N sta interfaces”. Reload the driver (or reboot) before a sniff.
+
+## 2026-11-24 02:00 — PAS stage-2a runtime checkpoint (intermediate)
+
+`wt/pas-ndi/out/qca6490-pas.ko` (23 MB, exact vermagic, `passthru_fwtype` default 7=NDI) loads and
+works: Wi-Fi associates, `IMoseyService` stays up; rolled back to stock afterwards. It does **not** yet
+export `qca_s23_wonder_priv` or the Wondertap provider (0 matching symbols), so `wonder.ko` cannot
+attach to it. The PAS track is still building; this only validates that the PAS plumbing does not
+disturb normal Wi-Fi at load.
