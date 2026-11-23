@@ -345,3 +345,17 @@ disturb normal Wi-Fi at load.
 S24 qcacld with the S23 cnss compat patch against the 5.15 kernel tree) loads and works: Wi-Fi
 associates, `IMoseyService` up; rolled back to stock. The S24-tree toolchain is validated for the
 Wondertap variant, which is compiling now (`bq24-wondertap.log`).
+
+## 2026-11-24 02:25 — Wondertap build: two -Werror implicit declarations
+
+`bq24-wondertap.log` (S24 qcacld as qca6490) fails two objects with
+`-Wimplicit-function-declaration`:
+
+* `lim_assoc_utils.c`: `lim_update_passthru_config`
+* `wlan_mlme_vdev_mgr_interface.c`: `lim_passthru_mlme_vdev_disconnect_peers`
+
+Both prototypes in `lim_utils.h` are inside `#ifdef DRIVER_PASSTHRU_MODE` (the **bare** macro; there is
+an `#else` inline stub), with definitions at `lim_utils.c:9214/9264`. The build passes
+`CONFIG_DRIVER_PASSTHRU_MODE=y`; the LIM/MLME objects evidently do not see `DRIVER_PASSTHRU_MODE`
+defined. Likely fix: add `-DDRIVER_PASSTHRU_MODE` to the KCFLAGS for those objects (or ensure the config
+header defines it). The build continues with `-k`; G is iterating. Not a blocker yet.
