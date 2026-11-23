@@ -1222,7 +1222,10 @@ int wonder_features_init(struct wonder_data *wonder)
 	struct ieee80211_hw *hw = wonder->hw;
 
 	/* Set Regulator before register_hw */
-	wonder_set_custom_regulator(hw);
+	/* S23: the self-managed custom regdomain makes ieee80211_register_hw() return -12
+	 * on this 5.15 qca6490 kernel; use the phone's global regdomain instead.
+	 * wonder_set_custom_regulator(hw);
+	 */
 	/* Register with mac80211 */
 	ret = ieee80211_register_hw(hw);
 

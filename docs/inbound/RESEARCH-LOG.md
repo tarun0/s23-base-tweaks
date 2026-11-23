@@ -447,3 +447,39 @@ with CRC `2f7c5740`. G’s NDI/FW-type build is compiling; bg-8’s 8-symbol com
 same 8 undefined 6.1 kernel APIs, so it cannot load. G’s track did not include the kernel shim; the
 `/work/b24k` compat build (bg-8, FWTYPE=1, 11be/MLO) is now the only path to a loadable driver.
 `wonder.ko` remains CRC-clean and ready.
+
+## 2026-11-24 03:25 — wonder is UP; the driver’s Wi-Fi bring-up crashes the phone
+
+**Working sequence (verified on the phone):**
+
+1. Load the patched qca6490 driver. Wait for its reinit to finish — the provider is temporarily NULL while
+   `hdd_wlan_re_init` runs.
+2. `insmod wonder.ko` **after** the reinit. Result:
+   `[wonder][mac80211] Wonder Virtual Soft-MAC Driver loaded successfully.`,
+   `[wonder][wondertap] Registered new vendor operations`,
+   `wonder: connected to wlan ver 10 (wonder ver 10)`, and a new phy named `wonder`.
+
+**Two fixes that made it work:**
+
+* `wonder_set_custom_regulator()` (self-managed custom regdomain in the S24 `reg.h`) made
+  `ieee80211_register_hw()` return `-12` on this 5.15 kernel. Skipping it (using the phone’s global
+  regdomain) is enough; see `src/wonder-patch/wonder_mac80211.c`.
+* Load order: an immediate `insmod wonder` after the driver sees
+  `Wondertap provider not registered`; the provider is non-NULL after the reinit. A probe module
+  (`src/wonderprobe`) read `qca_s23_wonder_priv=…`, `ver=10`, `ops=…` at that point.
+
+**Candidate driver:** G’s `qca6490-wondertap-ndi.ko` registers the provider. bg-8’s 0-undefined
+`qca6490-s24pas-kapi.ko` does **not** (it was built without the PAS provider config): it loads, but
+wonder reports `Wondertap provider not registered`. Its kernel-API shim itself is valid
+(504 imports, 0 CRC mismatches).
+
+**Crash:** enabling Wi-Fi (starting both HALs + `cmd wifi set-wifi-enabled enabled`) with the patched
+driver **and wonder already loaded** made the phone disappear from USB/Wi-Fi ADB — a firmware assert or
+boot loop. The patched driver never brought the STA up in earlier tests either (`wlan0` stayed DOWN).
+A reboot should restore the stock driver (nothing was written to a partition); the phone is currently
+offline and needs to come back before further tests.
+
+**Implication for inbound:** ShareLive’s Receive tab requires “Wi-Fi on”, but the patched driver’s
+Wi-Fi bring-up is the crash trigger. Next attempt should either (a) fix the S24 driver’s STA bring-up
+(11BE/MLO config is not a Samsung-shipped qca6490 config), or (b) drive the Mosey native service
+directly so the `wonder` radio runs without enabling the STA.
