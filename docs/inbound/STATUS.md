@@ -1,0 +1,41 @@
+# Inbound AirDrop — status dashboard
+
+Updated 2026-11-24 02:15. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
+
+## Working
+
+* **S23 → Mac/iPhone**: Mosey-only module (`mosey_airdrop` v1.0.3) + local Play services flags.
+  Survives reboots; recovers from DFRoot’s late load (waits for the mount, restarts the framework once)
+  and starts exactly one daemon loop.
+* **NAN/NDI on the stock firmware**: with `gEnableNanSupport=1` + `genable_nan_datapath=1`, the driver
+  creates the NDI (`aware_data0`), starts a cluster, and schedules 2437/5745 MHz slots while Wi-Fi
+  stays connected. Tools: `tools/inbound/nan-enable-test.sh`, `extras/nan-test`.
+* **Unattended recovery**: no screen lock; `tools/inbound/root-if-needed.sh` wakes/unlocks and taps
+  DFRoot LAUNCH ROOT if KernelSU did not come up.
+
+## Blocked / negative results
+
+* Stock **monitor** vdev never reaches UP (address `EBUSY`; `policy_mgr` refuses it alongside STA/NAN).
+* **BLE-only** and **mDNS over Wi-Fi** are ignored by the Mac; its AirDrop list comes from the
+  Bonjour/AWDL browser and drops non-AWDL endpoints. See `ble.md`.
+* The Mac (macOS 27.2.1) still uses **AWDL** in `sharingd`, not NAN.
+* Type 9 passthru does not exist in this qcacld; **NDI 0x7** is the firmware identity.
+
+## Tracks
+
+| Track | Result |
+|---|---|
+| D BLE | **done — negative, AWDL mandatory** (`ble.md`, `src/bledrop`, `tools/inbound/ble`) |
+| E map | **done** — all RAW primitives present; PAS/Wondertap layer ~3,200 lines / 8 patches (`porting-map.md`) |
+| A monitor-wonder | running — monitor is blocked in the source; expect a negative or a driver-only path |
+| B pas-ndi | running — building qca6490 from `src/s23`, Docker volume `s23kvol` (`b23pas`), clang + stock symvers ready |
+| C mosey-app | running — newer Mosey/phenotype and GMS provider binding |
+
+## Next
+
+1. Finish the qca6490 **NDI + RAW TX** build (MVP-1: NDI lifecycle, `mlme_get_vdev_types` PAS→NDI,
+   RAW TX of a QoS DATA frame, aux RX). Test with `tools/inbound/test-candidate.sh` under the phone
+   lock; keep the stock module as the rollback.
+2. Port `wonder.ko` (6.6→5.15) and attach it to the PAS/NDI provider; Mosey then has its radio.
+3. Keep the NAN ini gate in the final module (bind + one driver reload).
+4. Re-verify outbound after each step; every experiment commits with its revert.

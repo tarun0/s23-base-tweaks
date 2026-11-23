@@ -430,3 +430,18 @@ grep -n "wma_mon_mlme_vdev_up_send" qcacld-3.0/core/wma/src/wma_utils.c   # :474
 `Qualcomm WCN6855 (QCNFA765) / ath11k_pci / ❌ Can't create the monitor interface both modes need /
 17cb:1103` (issue #45); "How it works" and "Modes" sections (`Air`/`Backend` traits, shared/exclusive/
 active-monitor modes, TCP 8771 on `awdl0`).
+
+## Addendum — 2026-11-24 02:00: the firmware NDI test is now GO
+
+The map’s “first cheap phone test” (does the firmware complete any non-STA vdev UP?) has been run,
+safely through the framework rather than raw nl80211. It is **GO**:
+
+* The stock ini omits `gEnableNanSupport`, so NAN was disabled and Wi-Fi Aware attach failed.
+* Bind-mounting an ini with `gEnableNanSupport=1` + `genable_nan_datapath=1` and reloading
+  `qca_cld3_qca6490.ko` gives: `NAN_ENABLE status=0`, **NDI interface successfully created**,
+  `NAN_START_CLUSTER`, and committed schedules at **2437 and 5745 MHz**; Wi-Fi stays connected.
+* Monitor remains blocked (`policy_mgr_check_num_of_sta_sessions: … 4 sta interfaces`), so the aux
+  monitor RX piece also needs the driver patch.
+
+Consequence: MVP-1 (NDI lifecycle + PAS→NDI firmware type + RAW TX + aux RX) is worth building on this
+firmware. The NAN gate belongs in the eventual module (bind the ini and reload the driver once).
