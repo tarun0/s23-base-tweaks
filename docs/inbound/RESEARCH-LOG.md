@@ -374,3 +374,15 @@ header defines it). The build continues with `-k`; G is iterating. Not a blocker
 Likely fixes: add `-DDRIVER_PASSTHRU_MODE` to KCFLAGS, and either enable the 11be/MLO config for the
 build or stub the three MLO calls in `wlan_hdd_wondertap.c` (the S23 base is Wi-Fi 6E; MLO is not
 needed for the wondertap path). G is iterating; B has its own S24 build in flight.
+
+### Wondertap error root causes (checked in the source)
+
+* **MLO (4 errors):** `wlan_hdd_wondertap.c` calls `policy_mgr_get_ml_sta_info_psoc`,
+  `policy_mgr_sta_ml_link_enable_allowed`, `policy_mgr_mlo_sta_set_link` but does **not** include
+  `wlan_policy_mgr_api.h`; those prototypes are unconditional in that header. Add
+  `#include "wlan_policy_mgr_api.h"` (no MLO config needed).
+* **LIM (2 errors):** `lim_assoc_utils.c` includes `lim_utils.h`, and the source header’s
+  `#ifdef DRIVER_PASSTHRU_MODE` block has an `#else` inline stub — so a correct include always
+  declares the calls. The build tree’s copy (`/work/b24q/.../lim_utils.h`) is therefore stale or the
+  patch removed the block. Re-copy the S24 `lim_utils.h` and add `-DDRIVER_PASSTHRU_MODE` (also needed
+  for the definitions in `lim_utils.c`).
