@@ -258,3 +258,15 @@ All phone changes were reverted (`pm uninstall com.google.android.mosey` → sys
 override rows 3/4 and their links deleted; `/data/local/tmp` cleaned). `mosey_airdrop` was not modified
 and its three mounts were verified intact at the end.
 
+
+## 2026-11-24 01:15 — control qca6490 build validated on the phone
+
+`out/qca6490-control.ko` (stripped 23 MB, vermagic exact, `name=qca6490`, built from S911B source) loads
+and **works**: firmware `con_mode 0x0`, `wlan0` associates to the home 5 GHz Wi-Fi at 468 Mbps, Mosey service stays
+up, and Wi-Fi Aware attach/publish works (`aware_data0` created). The earlier “broke Wi-Fi” was a
+harness bug — it enabled Wi-Fi before the HAL was ready and then checked too early — plus one transient
+USB/adb drop that killed the foreground shell. `test-qca-driver.sh` now retries the enable, and
+`tools/inbound/swap-qca-driver.sh` runs it **detached** in init’s namespace under the phone lock, so an
+adb blip cannot kill a swap/rollback.
+
+The S911B build toolchain is therefore validated for the PAS/NDI step.
