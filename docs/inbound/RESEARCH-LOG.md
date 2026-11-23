@@ -179,3 +179,15 @@ means the firmware does complete a non-STA vdev UP and schedules channel 149 slo
 **State:** the ini bind and the reloaded driver are live until the next reboot; a reboot restores
 stock. Re-run `tools/inbound/nan-enable-test.sh` to restore it. The outbound AirDrop module is
 unaffected.
+
+## 2026-11-24 02:00 — monitor vs NAN; this Mac supports NAN
+
+After the driver reload the wiphy is `phy1`. With a NAN cluster active, `addmon 1 mon0` fails:
+`policy_mgr_check_num_of_sta_sessions: cannot add monitor mode, due to 4 sta interfaces`
+(ENODEV/EINVAL). Monitor cannot coexist with the current STA/NAN session set, so the aux-monitor
+part of the OPAirDrop port needs the driver patch too.
+
+This Mac (M3 Max, macOS 27.2.1) exposes `DriverKit_IO80211NAN` (Wi-Fi-Aware Discovery),
+`DriverKit_IO80211NANIR` (Wi-Fi-Aware Data) and `DriverKit_IO80211AWDL` (AirLink); PHY modes
+a/b/g/n/ac/ax. Both ends now have NAN. Whether Apple’s AirDrop uses NAN on macOS 27 (and which
+service name/protocol) is the open question; the qcacld NDI+RAW port remains the AWDL route.
