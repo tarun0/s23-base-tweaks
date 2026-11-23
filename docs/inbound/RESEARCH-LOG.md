@@ -308,3 +308,14 @@ open, the sniffer captured 27–52 Apple action frames in 20–35 s:
 
 This proves the radio can receive AWDL on channel 149. TX on `mon0` is the blocker (host vdev-up
 completion missing), so the wonder/NDI backend with RAW TX remains the required piece.
+
+## 2026-11-24 01:50 — post-swap health and recovery recipes
+
+* Outbound gate re-verified on the stock driver after the swap/monitor work: ShareLive logs
+  `isTrustedMoseyInstall=true`, `protocol = 31`, `IMoseyService` found, one `mosey_server`, Wi-Fi
+  connected. The custom/control driver and NAN experiments did not disturb the Mosey module.
+* After repeated driver swaps Wi-Fi can come up “enabled but not connected”. Reliable recovery:
+  disable Wi-Fi, `stop wpa_supplicant` + both wifi HALs, `start` them, then enable; it reconnects in
+  ~8 s.
+* Each `mon0` create/delete leaks a policy-manager STA session; after ~4 cycles `addmon` fails with
+  “cannot add monitor mode, due to N sta interfaces”. Reload the driver (or reboot) before a sniff.
