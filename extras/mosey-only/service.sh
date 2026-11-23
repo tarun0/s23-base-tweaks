@@ -35,9 +35,15 @@ if [ "$START_MOUNTED" = 0 ] && [ ! -f /dev/mosey_fw_restarted ]; then
   done
   log "framework back"
 fi
-# KernelSU/DFRoot can run service.sh more than once per boot (late load). Keep exactly one loop.
+# KernelSU/DFRoot can run service.sh more than once per boot, sometimes concurrently (late load).
+# Serialize the start with an atomic /dev lock, then check for an existing loop.
+if ! mkdir /dev/mosey_loop.lock 2>/dev/null; then
+  log "another service.sh is starting the loop; not starting another"
+  exit 0
+fi
 if ps -A -o ARGS 2>/dev/null | grep -q '[w]hile true; do .*moseyrun'; then
   log "mosey_server loop already running; not starting another"
+  rmdir /dev/mosey_loop.lock 2>/dev/null
   exit 0
 fi
 for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION \
@@ -45,4 +51,6 @@ for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCA
   pm grant --user 0 com.google.android.mosey android.permission.$p 2>/dev/null
 done
 nsenter -t 1 -m -- setsid sh -c "while true; do $MODDIR/moseyrun; sleep 1; done" </dev/null >/dev/null 2>&1 &
+sleep 1
+rmdir /dev/mosey_loop.lock 2>/dev/null
 log "mosey_server loop started"

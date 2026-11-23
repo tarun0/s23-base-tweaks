@@ -122,3 +122,22 @@ SHA-256 `fb9abae2…a167`.
 **Caveat:** the track’s first suggested test (create an NDI interface directly) is exactly what
 rebooted the phone in the 00:55 entry. The NDI test must go through the driver’s own create/START
 path after the build, not raw nl80211.
+
+## 2026-11-24 01:30 — v1.0.2 late-mount path verified; concurrent start race -> v1.0.3
+
+After another DFRoot soft reboot, KernelSU’s userspace did not come up on its own; the automated
+DFRoot tap (`am start -n df.root/.MainActivity` + `input tap 540 618`) restored root in 15 s. The
+module then ran the v1.0.2 late path exactly as designed:
+
+```
+181.70 Mosey mounted into /system_ext
+181.93 Mosey mounted after service start; restarting the framework once
+197.76 framework back
+198.15 mosey_server loop started
+```
+
+End state: `pm path`, `IMoseyService/default: found`, 9 mounts, one `mosey_server`. A second
+`service.sh` instance raced the first and both passed the `ps` guard, leaving **two loop shells**.
+v1.0.3 adds an atomic `/dev/mosey_loop.lock` (mkdir) around the check+start so only one instance can
+start the loop. Zip: `out/mosey-airdrop-v1.0.3.zip`,
+SHA-256 `3169237a33dc1a64208808e0d28d249d86bf9f30565dd1fdd1e5f6baebd42ad6`.
