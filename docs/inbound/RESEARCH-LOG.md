@@ -359,3 +359,18 @@ an `#else` inline stub), with definitions at `lim_utils.c:9214/9264`. The build 
 `CONFIG_DRIVER_PASSTHRU_MODE=y`; the LIM/MLME objects evidently do not see `DRIVER_PASSTHRU_MODE`
 defined. Likely fix: add `-DDRIVER_PASSTHRU_MODE` to the KCFLAGS for those objects (or ensure the config
 header defines it). The build continues with `-k`; G is iterating. Not a blocker yet.
+
+## 2026-11-24 02:35 — Wondertap build failed (6 errors, fixable)
+
+`bq24-wondertap.log`: make exit 2; the 27 MB `.ko` is stale/partial (no provider symbols, no
+`wonder.ko`). Errors:
+
+1. `lim_assoc_utils.c`: `lim_update_passthru_config` implicit — `#ifdef DRIVER_PASSTHRU_MODE` guard.
+2. `wlan_mlme_vdev_mgr_interface.c`: `lim_passthru_mlme_vdev_disconnect_peers` implicit — same guard.
+3–6. `wlan_hdd_wondertap.c`: `policy_mgr_get_ml_sta_info_psoc`,
+   `policy_mgr_sta_ml_link_enable_allowed`, `policy_mgr_mlo_sta_set_link` implicit — the qca6490
+   profile does not provide the 11be/MLO policy APIs the S24 code assumes.
+
+Likely fixes: add `-DDRIVER_PASSTHRU_MODE` to KCFLAGS, and either enable the 11be/MLO config for the
+build or stub the three MLO calls in `wlan_hdd_wondertap.c` (the S23 base is Wi-Fi 6E; MLO is not
+needed for the wondertap path). G is iterating; B has its own S24 build in flight.
