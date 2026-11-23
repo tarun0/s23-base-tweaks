@@ -440,3 +440,10 @@ vermagic=5.15.197-android13-8-34343818-abS911U1UEU8GZIF SMP preempt mod_unload m
 The only unseen symbol is the provider our driver exports. So the wonder module is **ready**; the sole
 remaining gate is a driver module that loads (0 undefined symbols) and exports `qca_s23_wonder_priv`
 with CRC `2f7c5740`. G’s NDI/FW-type build is compiling; bg-8’s 8-symbol compat build is the other path.
+
+## 2026-11-24 03:15 — G’s NDI driver: provider yes, still 8 undefined
+
+`qca6490-wondertap-ndi.ko` (30 MB, 02:05, exact vermagic, exports `qca_s23_wonder_priv`) still has the
+same 8 undefined 6.1 kernel APIs, so it cannot load. G’s track did not include the kernel shim; the
+`/work/b24k` compat build (bg-8, FWTYPE=1, 11be/MLO) is now the only path to a loadable driver.
+`wonder.ko` remains CRC-clean and ready.
