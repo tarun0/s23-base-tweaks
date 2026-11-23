@@ -10,8 +10,9 @@ D=/data/local/tmp/inbound
 T=$D/nl80211tool; I=$D/inject
 [ -x $T ] && [ -x $I ] || { echo "missing tools in $D"; exit 1; }
 
+PHY=$(ls /sys/class/ieee80211 2>/dev/null | sed -n 's/^phy//p' | head -1); PHY=${PHY:-0}
 $T del mon0 2>/dev/null
-if ! $T addmon 0 mon0; then echo "addmon: FAILED"; exit 1; fi
+if ! $T addmon $PHY mon0; then echo "addmon $PHY: FAILED"; exit 1; fi
 echo "addmon: ok"
 ip link set mon0 down
 for f in 2437 5745 2412; do

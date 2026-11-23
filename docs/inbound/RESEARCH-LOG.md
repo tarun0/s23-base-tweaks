@@ -191,3 +191,13 @@ This Mac (M3 Max, macOS 27.2.1) exposes `DriverKit_IO80211NAN` (Wi-Fi-Aware Disc
 `DriverKit_IO80211NANIR` (Wi-Fi-Aware Data) and `DriverKit_IO80211AWDL` (AirLink); PHY modes
 a/b/g/n/ac/ax. Both ends now have NAN. Whether Apple’s AirDrop uses NAN on macOS 27 (and which
 service name/protocol) is the open question; the qcacld NDI+RAW port remains the AWDL route.
+
+## 2026-11-24 02:10 — macOS AirDrop still uses AWDL, not NAN
+
+`sharingd` on this macOS 27.2.1 contains the AWDL stack (`_awdlInterface`, `_awdlInfo`,
+`SDAirDropAWDLSingleBandManager`, `_airdrop._tcp`, `_airdrop-alt._tcp`, `_airdrop-%@._tcp`) and no
+Wi-Fi-Aware/NAN strings. So the Mac’s NAN interfaces are not the AirDrop transport on this OS; NAN on
+the phone is useful as OPAirDrop’s **firmware identity** for the AWDL backend, not as a direct Apple
+interop channel.
+
+Also: after the driver reload the wiphy index is `phy1`; `monitor-probe.sh` now auto-detects it.
