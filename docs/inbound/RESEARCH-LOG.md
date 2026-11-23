@@ -414,3 +414,15 @@ Nothing new was loaded on the phone; it stays on stock with outbound intact.
   `regulatory_set_wiphy_regd_sync`, `cfg80211_tid_to_link_map_change`). The host/PAS/Wondertap layer is
   therefore solved; one 5.15 shim unblocks both builds.
 * bg-8 owns that shim and the `wonder.ko` build. Phone remains on stock; nothing loaded.
+
+## 2026-11-24 03:00 — wonder.ko built (G) but not load-valid; bg-8 shim in progress
+
+* G’s `wonder.ko` (113 KB) has exact vermagic, `name=wonder`, `depends=qca6490`, and expects
+  `qca_s23_wonder_priv` CRC `2f7c5740` (matching the driver’s Module.symvers). But it was linked with
+  **no `Module.symvers`** (“Symbol version dump Module.symvers is missing”), so `ieee80211_*` and the
+  other imports carry no CRCs. It must be rebuilt with `KBUILD_EXTRA_SYMBOLS` = the driver’s
+  `Module.symvers` + the phone/kernel symbol list before it can be trusted.
+* bg-8 has written `src/qcacld-patch/s23_kapi_compat.h` + `s23_kapi_callsites.py`: local 5.15
+  implementations of the 8 APIs, resolving only through symbols the phone’s modules already publish
+  (`__alloc_pages`, `__free_pages`, `regulatory_set_wiphy_regd`, `dump_stack`, rtnl), with call-site
+  renaming to `s23_compat_*`. Build/validation next.
