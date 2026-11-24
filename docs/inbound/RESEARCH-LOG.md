@@ -811,3 +811,16 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   changed nothing, 0 TX failures: the cap is one WMI mgmt-TX command + completion per frame
   (~120–250 frames/s). Next lever: TX batching / A-MSDU (OPAirDrop: ≤5 MSDU, 1 ms collect window →
   ~1 MB/s).
+
+## 2026-11-24 17:30 — A-MSDU TX batching (v1.1.2) tested: worse; off by default in v1.1.3
+
+* v1.1.2 (`passthru_amsdu_max=5`, 1 ms window), S23 → Mac over AWDL: the session started, only 8
+  aggregates (16 subframes) went out, then `mosey0` TX stalled at ~118 KB with 0 TX failures and RX
+  still bridging. Both sides reported "cancelled". Setting `passthru_amsdu_max=1` live mid-transfer did
+  not revive it (TCP had already given up).
+* Most likely cause: the Mac's AWDL receive path does not accept our A-MSDU framing (subframe
+  layout or the A-MSDU-present bit in QoS control). Not debugged further.
+* The retry went over the home LAN (the Mac asked for a PIN; no `mosey0`), so it says nothing about
+  AWDL speed.
+* v1.1.3 loads the driver with `passthru_amsdu_max=1` (same behaviour as v1.1.1). The batching code
+  stays in for whoever wants to debug it: `echo 5 > /sys/module/qca6490/parameters/passthru_amsdu_max`.
