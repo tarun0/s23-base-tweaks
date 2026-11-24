@@ -12,6 +12,8 @@ state() { [ "$last" = "$1" ] || { last=$1; log "$1"; }; }
 while true; do
   has_wt=0; ip link show wondertap0 >/dev/null 2>&1 && has_wt=1
   has_mon=0; ip link show mon0 >/dev/null 2>&1 && has_mon=1
+  # mon0 for every Mosey session (send to iPhones needs it too); the driver keeps the STA up
+  # (qca6490 param mon_keep_sta=1), so the router link survives.
   if [ $has_wt = 1 ] && [ $has_mon = 0 ]; then
     phy=$(cat /sys/class/net/wlan0/phy80211/index 2>/dev/null)
     if [ -z "$phy" ]; then state "wondertap0 up but wlan0 phy missing"

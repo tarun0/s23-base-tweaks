@@ -785,3 +785,18 @@ on 5745, bridged`; Mac → S23 `s23-test-1M.bin` in 76 s, SHA-256 `00796ca2…6d
 Share → `session ended: mon0 removed`, STA back on the home 5 GHz Wi-Fi (5300 MHz, 526 Mbps rx). Pitfalls hit:
 an extra full reboot interrupted an apply and the boot-loop guard disabled the module (correct); the
 `mosey_airdrop` module had been toggled off (Mosey app not mounted → keep-alive "Not found").
+
+## 2026-11-24 18:05 — outbound: Mac via LAN, iPhone needs the AWDL radio
+
+* With `wonder` hidden (phy renamed), Mosey cannot start its radio and Quick Share falls back to the
+  Wi-Fi LAN: **S23 → Mac works** (the Mac advertises AirDrop on the LAN), but **iPhones are not even
+  listed**. So "Mosey-only outbound" was always Mac-on-the-same-network only.
+* With `wonder` present, iPhones are discovered over AWDL (`New peer b2:96:…`), and Mosey runs DBS
+  (`is_dbs_supported=true, sta_channel_freq=2447`: STA on 2.4 GHz, AWDL on 5745). The send to the
+  iPhone failed (`HIGH_QUALITY_MEDIUM_SETUP duration: 37275 … FILE_FAILED`) right after the watcher
+  created mon0: `wlan_hdd_add_monitor_check()` disconnects the STA for an RX monitor
+  (`wlan_hdd_cm_issue_disconnect`), Mosey logged `networkInfo is: DISCONNECTED`.
+* Two watchers (old module + merged module) were racing on mon0 (`addmon failed`); removing the old
+  module's still-running watcher fixed that. The merged module's customize.sh warns about this.
+* Next: driver param `mon_keep_sta` (skip that disconnect) so mon0 + STA coexist; then mon0 for both
+  send and receive sessions.
