@@ -483,3 +483,17 @@ offline and needs to come back before further tests.
 Wi-Fi bring-up is the crash trigger. Next attempt should either (a) fix the S24 driver’s STA bring-up
 (11BE/MLO config is not a Samsung-shipped qca6490 config), or (b) drive the Mosey native service
 directly so the `wonder` radio runs without enabling the STA.
+
+## 2026-11-24 07:35 — Mosey binder reachable; synthetic start is not valid
+
+* Built a native `libbinder_ndk` client (`src/moseyctl/moseyctl.c`) after `app_process` was killed by the
+  platform. It associates an `AIBinder_Class` with the Mosey descriptor and reaches
+  `com.google.android.moseyservice.IMoseyService/default`: **version = 3**.
+* `start` (transaction 1) needs the app’s Samsung parcelable `bul`: `dfm.aQ`’s leading `1`, then
+  `int[] a`, `IBinder b`, `int c = Integer.MAX_VALUE`, `byte[] d`. Empty/null values are rejected with
+  `EX_ILLEGAL_ARGUMENT`, and a synthetic request **panics `mosey_server`** (SIGABRT in
+  `mosey_server::main`, restarted by the module loop). The `d`/fds must come from the real share request.
+* With the patched driver, enabling Wi-Fi (framework state or HALs) crashes/reboots the phone. Stock
+  driver restored; Wi-Fi re-enabled. The open routes are (a) capture a valid `bul` start request from the
+  app’s own share session, or (b) fix the S24 driver’s STA bring-up without the 11BE/MLO shim so
+  ShareLive’s Receive tab can call Mosey directly.
