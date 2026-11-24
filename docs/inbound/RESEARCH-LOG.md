@@ -824,3 +824,11 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   AWDL speed.
 * v1.1.3 loads the driver with `passthru_amsdu_max=1` (same behaviour as v1.1.1). The batching code
   stays in for whoever wants to debug it: `echo 5 > /sys/module/qca6490/parameters/passthru_amsdu_max`.
+
+## 2026-11-24 17:55 — v1.1.3 S23 → iPhone also stalls; v1.1.4 goes back to the v1.1.1 driver
+
+* v1.1.3 (tx4 driver, `passthru_amsdu_max=1`): Mac → S23 fine (~19 KB/s). S23 → iPhone: ASK accepted,
+  then `UPLOAD request failed: SocketTimeoutException` after ~100 KB on `mosey0`, 0 TX failures.
+  That's the same stall as the batched Mac send, so the tx4 build is suspect even with batching off.
+* v1.1.4 ships the tx3 driver (`a9f1b79e…`, verified with iPhone and Mac in v1.1.1). The A-MSDU TX patch
+  (`src/qcacld-patch/pas_ndi_amsdu_tx.py`, build flag `AMSDUTX`) stays in source, unused.

@@ -37,8 +37,7 @@ else
   log "swapping driver"
   wifi_off
   if ! rmmod qca6490; then wifi_on; fail "cannot unload stock qca6490"; fi
-  # A-MSDU TX batching (passthru_amsdu_max>1) stalled AWDL sends to a Mac in testing; off by default.
-  if ! insmod $MODDIR/ko/qca6490-inbound.ko passthru_rx_filter=0 passthru_amsdu_max=1; then
+  if ! insmod $MODDIR/ko/qca6490-inbound.ko passthru_rx_filter=0; then
     log "insmod patched FAILED: $(dmesg | tail -2 | tr '\n' ' ')"
     insmod $STOCK; wifi_on; fail "restored stock driver"
   fi
