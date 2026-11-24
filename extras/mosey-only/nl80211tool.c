@@ -2,7 +2,7 @@
  * Used to test whether the S23's stock qca6490 driver can host the "wonder" interface Mosey wants.
  * Build: aarch64-linux-android34-clang -static -O2 -o nl80211tool nl80211tool.c
  * Usage: nl80211tool rename <phyindex> <newname>
- *        nl80211tool addmon <phyindex> <ifname>
+ *        nl80211tool addmon <phyindex> <ifname> [otherbss]   (otherbss: NL80211_MNTR_FLAG_OTHER_BSS, STA+MON path)
  *        nl80211tool del <ifname>
  *        nl80211tool setchan <ifname> <freq_mhz>
  *        nl80211tool getphy <phyindex>     (prints the phy name)
@@ -98,6 +98,8 @@ static int resolve_family(void)
 	return 0;
 }
 
+static int mntr_otherbss;
+
 static int cmd_attrs(int cmd, unsigned int phy, const char *name, int iftype,
                      int ifindex, int freq, const char *newname)
 {
@@ -116,6 +118,13 @@ static int cmd_attrs(int cmd, unsigned int phy, const char *name, int iftype,
 	if (ifindex) put_u32(&req.n, sizeof(req), NL80211_ATTR_IFINDEX, ifindex);
 	if (freq) put_u32(&req.n, sizeof(req), NL80211_ATTR_WIPHY_FREQ, freq);
 	if (newname) put_str(&req.n, sizeof(req), NL80211_ATTR_WIPHY_NAME, newname);
+	if (mntr_otherbss) {	/* nested MNTR_FLAGS { OTHER_BSS (flag, no payload) } */
+		struct nlattr *o = (struct nlattr *)((char *)&req.n + NLMSG_ALIGN(req.n.nlmsg_len));
+		struct nlattr *i = o + 1;
+		o->nla_type = NL80211_ATTR_MNTR_FLAGS | NLA_F_NESTED; o->nla_len = 2 * NLA_HDRLEN;
+		i->nla_type = NL80211_MNTR_FLAG_OTHER_BSS; i->nla_len = NLA_HDRLEN;
+		req.n.nlmsg_len = NLMSG_ALIGN(req.n.nlmsg_len) + o->nla_len;
+	}
 	r = talk(&req.n, 0);
 	return r;
 }
@@ -175,7 +184,8 @@ int main(int argc, char **argv)
 		r = cmd_attrs(NL80211_CMD_SET_WIPHY, atoi(argv[2]), NULL, 0, 0, 0, argv[3]);
 	} else if (!strcmp(argv[1], "addif") && argc == 5) {
 		r = cmd_attrs(NL80211_CMD_NEW_INTERFACE, atoi(argv[2]), argv[3], atoi(argv[4]), 0, 0, NULL);
-	} else if (!strcmp(argv[1], "addmon") && argc == 4) {
+	} else if (!strcmp(argv[1], "addmon") && (argc == 4 || (argc == 5 && !strcmp(argv[4], "otherbss")))) {
+		mntr_otherbss = argc == 5;
 		r = cmd_attrs(NL80211_CMD_NEW_INTERFACE, atoi(argv[2]), argv[3], NL80211_IFTYPE_MONITOR, 0, 0, NULL);
 	} else if (!strcmp(argv[1], "del") && argc == 3) {
 		unsigned int idx = if_nametoindex(argv[2]);

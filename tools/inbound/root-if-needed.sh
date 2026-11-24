@@ -31,7 +31,11 @@ a shell 'wm dismiss-keyguard' >/dev/null 2>&1
 a shell 'input swipe 540 1900 540 600 200' >/dev/null 2>&1
 a shell 'am start -n df.root/.MainActivity' >/dev/null 2>&1
 sleep 3
-a shell 'input tap 540 618' >/dev/null 2>&1
+# find LAUNCH ROOT by resource id (fallback to the last known spot)
+a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+b=$(a exec-out cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep 'df.root:id/btnRun' | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p')
+set -- $b; x=$(( ${1:-108} / 2 + ${3:-972} / 2 )); y=$(( ${2:-551} / 2 + ${4:-686} / 2 ))
+a shell "input tap $x $y" >/dev/null 2>&1
 n=30; while [ $n -gt 0 ] && ! root; do n=$((n-1)); sleep 2; done
 root && { echo "root: ok after LAUNCH ROOT"; exit 0; }
 echo "root: FAILED"; exit 1

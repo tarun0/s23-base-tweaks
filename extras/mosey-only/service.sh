@@ -41,9 +41,9 @@ if ! mkdir /dev/mosey_loop.lock 2>/dev/null; then
   log "another service.sh is starting the loop; not starting another"
   exit 0
 fi
-if ps -A -o ARGS 2>/dev/null | grep -q '[w]hile true; do .*moseyrun'; then
+# /system/bin/ps: KernelSU runs this under busybox ash, whose ps lacks -A -o ARGS
+if /system/bin/ps -A -o ARGS 2>/dev/null | grep -q '[w]hile true; do .*moseyrun'; then
   log "mosey_server loop already running; not starting another"
-  rmdir /dev/mosey_loop.lock 2>/dev/null
   exit 0
 fi
 for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION \
@@ -52,5 +52,5 @@ for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCA
 done
 nsenter -t 1 -m -- setsid sh -c "while true; do $MODDIR/moseyrun; sleep 1; done" </dev/null >/dev/null 2>&1 &
 sleep 1
-rmdir /dev/mosey_loop.lock 2>/dev/null
+# keep the lock: /dev is per boot and the loop survives soft reboots, so one start per boot is right
 log "mosey_server loop started"

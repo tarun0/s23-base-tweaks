@@ -26,6 +26,7 @@
 #include "reg.h"
 #include "nl80211_ven_cmd.h"
 #include "ssr.h"
+#include <asm/unaligned.h>
 
 enum {
 	WONDER_DATA_80211_RADIOTAP = 0,
@@ -1256,6 +1257,8 @@ void wonder_features_exit(struct wonder_data *wonder)
 char *physical_name = PDEV_NAME;
 extern struct ieee80211_supported_band wonder_band_2ghz;
 extern struct ieee80211_supported_band wonder_band_5ghz;
+#include "wonder_rxbridge.h"
+
 void *wonder_mac80211_init(void)
 {
 	struct ieee80211_hw *hw;
@@ -1342,6 +1345,8 @@ void *wonder_mac80211_init(void)
 		goto end;
 	}
 	wonder_ssr_init(wonder);
+	g_wonder = wonder;
+	rxbridge_init();
 end:
 	g_wonder = wonder;
 	return wonder;
@@ -1354,8 +1359,10 @@ void wonder_mac80211_exit(void)
 	if (!unlikely(wonder)) {
 		return;
 	}
+	rxbridge_exit();
+	g_wonder = NULL;
+	synchronize_net();
 	wonder_ssr_exit(wonder);
 	wonder_features_exit(wonder);
 	ieee80211_free_hw(wonder->hw);
-	g_wonder = NULL;
 }

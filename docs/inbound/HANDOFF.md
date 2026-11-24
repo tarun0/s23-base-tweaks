@@ -4,11 +4,13 @@ Read this first; then `docs/inbound/STATUS.md` and the last ~60 lines of `docs/i
 
 ## TL;DR
 
-The inbound radio is **built and proven**: the patched qca6490 driver plus `wonder.ko` load, register
-with Samsung's Wondertap provider (`wlan ver 10 / wonder ver 10`) and create a phy named `wonder`.
-The only thing not yet working is starting **Mosey's** share/receive session: the app's AIDL `start`
-needs its real `bul` payload, and the app's own path (ShareLive Receive) requires Wi-Fi, which crashes
-the patched driver.
+The inbound radio is **built** (patched qca6490 driver + `wonder.ko` load, register with the Wondertap
+provider, create phy `wonder`) and **Mosey's `start` is now reproduced natively** (`src/moseyctl`),
+so the session no longer needs the app or a Frida capture. Driving `start` reaches
+`wlan_hdd_wondertap_init`, where the WCN6855 firmware resets during the PAS concurrency HW-mode change
+(`set dual mac config` → RDDM), and the driver's error path then panics (`ucfg_dp_destroy_intf`,
+`PANIC_ON_BUG`) → reboot. The vdev identity (NDI vs PAS) has not been reached yet. See
+`RESEARCH-LOG.md` 2026-11-24 07:55.
 
 ## Phone state right now
 
@@ -66,11 +68,19 @@ the phone every time (with or without the HALs started).
    PAS/Wondertap build leaves `wlan0` DOWN, and enabling Wi-Fi crashes/reboots. The build uses
    `CONFIG_WLAN_FEATURE_11BE` + `_MLO` only as a shim for the S24 host code (the qca6490 profile is
    11AX). Suspect: the MLO/11BE shim or the PAS adapter's probe-time vdev.
-2. **Mosey `start` payload.** `IMoseyService.start` (transaction 1) takes the Samsung parcelable `bul`:
-   `dfm.aQ`’s leading `1`, then `int[] a`, `IBinder b`, `int c = Integer.MAX_VALUE`, `byte[] d`.
-   Empty values → `EX_ILLEGAL_ARGUMENT`; a synthetic request **panics `mosey_server`** (SIGABRT, the
-   module loop restarts it). The real `d`/fds come from the app's share request. The ShareLive
-   **Receive** tab builds it, but is gated on Wi-Fi (blocker 1).
+2. **~~Mosey `start` payload~~ — solved.** `bul` = `int[] channels`, a bare `Binder` (death only),
+   `int = Integer.MAX_VALUE`, `byte[] bix`. `bix` is a small config protobuf (field 9 = channel
+   bandwidth), and the country code goes through `update(cc)`. `src/moseyctl` builds all of it; on the
+   stock driver the daemon decodes it and stops at `Could not find wiphy <wonder>`. With wonder loaded
+   it now gets as far as the driver's PAS bring-up (blocker 1b).
+3. **Firmware gate (the real blocker).** After `update US`, `start` runs `wlan_hdd_wondertap_init`;
+   the psoc idle restart succeeds, but the firmware resets (`MHI ... RDDM(4)`) on the **channel change
+   for the PAS/NDI vdev**. Skipping the dual-mac HW-mode change with no STA
+   (`src/qcacld-patch/wondertap_nosta.py`) does not help. The firmware advertises neither
+   `WMI_SERVICE_PASSTHRU_VDEV_CHAN_HOP_SCHEDULE_SUPPORT` (bit 496) nor
+   `WMI_SERVICE_PASSTHRU_VDEV_AMPDU_RA_SUPPORT` (506) — `FW 2.0.0.11.358.30` (WCN6850) predates Samsung's
+   Wondertap/PAS. No host patch can add a firmware capability. The error path also panics
+   (`ucfg_dp_destroy_intf`, `PANIC_ON_BUG`) → reboot.
 
 ## Mosey binder client
 
@@ -81,9 +91,22 @@ $NDK -O2 -o moseyctl src/moseyctl/moseyctl.c /tmp/libbinder_ndk.so
 adb push moseyctl /data/local/tmp/; adb shell su -c 'chmod 755 /data/local/tmp/moseyctl; /data/local/tmp/moseyctl version'
 ```
 
-`version` is safe and returns 3. The client associates an `AIBinder_Class` with
-`com.google.android.moseyservice.IMoseyService`; `app_process` is killed on this build, so the native
-client is the only route.
+`version` is safe and returns 3. The client must associate an `AIBinder_Class` with the **exact**
+interface descriptor (`com.google.android.moseyservice.IMoseyService`) before `transact`; newer
+libbinder_ndk refuses a remote transaction otherwise. `app_process` is killed on this build, so the
+native client is the only route.
+
+```
+moseyctl version
+moseyctl update US                 # cache the country code (driver needs it at if_up)
+moseyctl start 6,44,149 4802 10    # channels, bix hex, hold seconds
+moseyctl run   US 6,44,149 4802 10 # update + start in one process
+python3 src/moseyctl/mkbix.py --bw 2 --hopping   # emit bix hex
+```
+
+The daemon logs (`logcat -s mosey_daemon`) show `Decoded StartMoseyConfig: ...` (the whole `bix`), then
+`Starting radio with channels [...]`; the driver logs (`dmesg`) show `[wondertap] Init failed: ...` when
+a cache is missing.
 
 The app classes (for reference) are in the Mosey APK inside
 `out/mosey-airdrop-v1.0.3.zip` → `mosey/MoseyApp.apk`. Decompile with jadx; the Android client is
@@ -92,18 +115,18 @@ Pixel variant (`bme`/`cmt`) is 3-field and does not match this service.
 
 ## Next steps, in order
 
-1. **Capture a real `bul` start payload.** Frida-hook the Mosey/ShareLive client's `start` during the
-   known-good **outbound** share (Wi-Fi on, stock driver is fine; the app's own share path works) and
-   dump `bul.a/b/c/d`. Then replay it with `moseyctl` (with the wonder radio loaded, no Wi-Fi) to see
-   whether the same request brings the radio/session up. If outbound and receive differ, the `d`
-   protobuf should reveal the mode flag.
-2. **Or fix the patched driver's STA.** Rebuild the S24 host code **without** 11BE/MLO: stub the MLO-only
-   `policy_mgr_*_ml_*`, `lim_passthru_*`, and T2LM types (bg-8's `s23_kapi_compat.h` is the pattern).
-   If Wi-Fi then comes up with the Wondertap provider, the ShareLive **Receive** tab works and supplies
-   the real start request itself.
-3. Once either works: with `wonder` up and Mosey started, check `ls /sys/class/net` for
-   `wonder0`/`radiotap0`, then test Mac → S23 (Finder AirDrop, channel 149). Keep the stock module as the
-   rollback; a reboot is the whole undo.
+The Wondertap/PAS driver route is blocked by this phone's firmware (no PASSTHRU vdev services 496/506),
+so there is no short host-only fix left. Pick one:
+
+1. **Firmware swap** to a qca6490 `amss20.bin`/`phy_ucode20.elf` whose firmware has 496/506 (S24-class).
+   Nothing runtime-only; breaks the "no partition writes" rule; we do not have such a blob.
+2. **Native port into the stock driver's NAN/NDI datapath** (supported by this firmware), per
+   `porting-map.md` — weeks, and the phone's NAN/NDI path is already proven.
+3. **Stop at outbound** (S23 → Mac/iPhone works); document inbound as unsupported on this firmware.
+
+If a PAS-capable firmware is ever tried, first make failures non-fatal (build without `PANIC_ON_BUG`,
+fix `ucfg_dp_destroy_intf`) so a bad start returns instead of rebooting. The Mosey side is done:
+`src/moseyctl update/start` and `src/moseyctl/mkbix.py`.
 
 ## Builds
 

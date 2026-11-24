@@ -21,6 +21,8 @@ rm -rf $W
 cp -a $SRC $W
 cp /repo/src/wonder-patch/wonder_main.c $W/main.c
 cp /repo/src/wonder-patch/wonder_mac80211.c $W/mac80211.c
+cp /repo/src/wonder-patch/wonder_rxbridge.h $W/wonder_rxbridge.h
+cp /repo/src/wonder-patch/wonder_amsdu.h $W/wonder_amsdu.h
 
 EXTRA=""
 for f in $SYMV/Module.symvers.base $SYMV/extra.symvers $QSYM; do

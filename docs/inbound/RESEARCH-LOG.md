@@ -497,3 +497,282 @@ directly so the `wonder` radio runs without enabling the STA.
   driver restored; Wi-Fi re-enabled. The open routes are (a) capture a valid `bul` start request from the
   app’s own share session, or (b) fix the S24 driver’s STA bring-up without the 11BE/MLO shim so
   ShareLive’s Receive tab can call Mosey directly.
+
+## 2026-11-24 07:55 — `start` reproduced natively; the WCN6855 firmware dies in the PAS HW-mode change
+
+The "capture a real `bul`" problem is solved without Frida: the whole `start` path is reproduced from a
+native client, and it gets past every layer up to the qca6490 firmware.
+
+### What `bul` and `bix` actually are (decompiled from MoseyApp 27391)
+
+* `bmc.d(int[] a, IBinder b, byte[] d)` → `bul{c=Integer.MAX_VALUE}` → `IMoseyService.start`
+  (transaction 1). `b` is a bare `new Binder()` (MoseyController), used only for death notification
+  ("Mosey caller is dead. Disabling mosey") — **not** a typed callback, so any local binder replays.
+* `a` = the AWDL channel list (e.g. `[6, 44, 149]`). The daemon rejects an empty list
+  ("Channel list cannot be empty").
+* `d` = a `bix` protobuf built by `boe.q()`: field 1 dual-band, 2 sta_freq, 3 channel_hopping, 4 ampdu,
+  5 amsdu, 6 rate_adaptation, 7 amsdu-mode, 8 targeted-utilizations, **9 channel_bandwidth (0=20 1=40
+  2=80 3=160 4=320)**, 10-14 timers/slots, 15 repeated `ChannelBandPair{band,channel}`. No fds, no
+  opaque blob — only the config values the app reads from its own `cyw` flags.
+* Country code is **not** in `bix`; it arrives through `update(String cc, byte[] cfg)` (transaction 3),
+  which caches it and applies it on the next start.
+
+### Native client (`src/moseyctl/moseyctl.c`)
+
+* A remote binder needs a class associated with its **exact** descriptor before `transact`; newer
+  libbinder_ndk returns "Class must be defined for a remote binder transaction" otherwise.
+  `AIBinder_getClass()` returns NULL for the service, so define/associate
+  `com.google.android.moseyservice.IMoseyService` directly. `version` now returns 3.
+* `start <channels> [d_hex|-|@file] [hold]`, `update <cc> [cfg]`, `run <cc> <channels> <d> <hold>`.
+  `src/moseyctl/mkbix.py` emits the `bix` bytes.
+
+### Proven on the phone
+
+1. **Stock driver, no wonder:** `start 6,44,149 4802` is parsed end to end:
+   `startMoseyConfig is: Some([72, 2])` → `Starting mosey on channels [6, 44, 149]` →
+   `Decoded StartMoseyConfig: ... channel_bandwidth=ChannelBandwidth::Mhz80 ...` →
+   `Starting radio with channels [6,44,149]` → `init_driver: Could not find wiphy <wonder>`. Clean
+   error, daemon survives. This validates the parcel and the config mapping without any driver work.
+2. **Patched driver (kapi) + `wonder.ko`, Wi-Fi off:** `start` creates `wonder0` on phy `wonder`,
+   switches to Ch6, then fails `if_up` with EINVAL:
+   `[wondertap] Init failed: Missing cached settings. flags=0x7`. 0x7 = freq+tx_rate+bssid set,
+   **country_code missing**.
+3. **`run US 6,44,149 4802`** (update cc=US, then start) clears that check and reaches the real driver:
+   * `hdd_trigger_psoc_idle_restart` succeeds (fw reload, FW ready).
+   * FW identity: `HW: WCN6850, FW: 2.0.0.11.358.30`; `wma_update_target_ext_eht_cap: Target does not
+     support 11BE`; `wma_is_dbs_mandatory: MAC0 does not support both bands 2 DBS is mandatory`.
+   * `hdd_open_adapter(QDF_PASSTHRU_MODE)` → vdev opmode 17, logs `sme_get_nss_chain_shift: Device mode
+     17 invalid` and `pmo_register_wow_wakeup_events: Skipping ... vdev_opmode 17`.
+   * **The firmware RDDMs (crashes)** during the HW-mode change: `wma_hold_req_timer: set dual mac
+     config timeout`, `set hw mode req timed out`.
+   * `policy_mgr_wait_for_connection_update: wait for event failed` →
+     `wlan_hdd_change_hw_mode_for_given_chnl` fails → `__wlan_hdd_set_wondertap_channel: Failed to
+     change HW mode`.
+   * Cleanup then panics the kernel: `__wlan_hdd_destroy_wondertap_intf` → `hdd_close_adapter` →
+     `ucfg_dp_destroy_intf` → `qdf_list_destroy: list length not equal to zero` (`qdf_list.h:141`) →
+     **PANIC_ON_BUG** → reboot. Five retries, then SSR + shutdown.
+
+### Where this leaves the driver path
+
+* The vdev **type** (7 NDI vs 9 PAS) is not yet the gate. The crash is earlier: the PAS concurrency
+  HW-mode change (`set dual mac config`) resets the WCN6855 firmware, plausibly because there is no STA
+  connection to update (`policy_mgr_wait_for_connection_update`), and because the S24 tree drives a
+  dual-MAC/MLO model the qca6490 profile does not share.
+* Concrete next levers, in order:
+  1. Build without `PANIC_ON_BUG` and fix the `ucfg_dp_destroy_intf` cleanup (`qdf_list_destroy` on a
+     populated list) so a failed start returns instead of rebooting — then iterate without a reboot per
+     try.
+  2. Patch `__wlan_hdd_start_wondertap_intf` to set the wondertap channel directly when there is no STA
+     (skip `wlan_hdd_change_hw_mode_for_given_chnl`/`policy_mgr_wait_for_connection_update`), i.e. the
+     single-band, no-concurrency case.
+  3. Only then re-test the vdev type (7 vs 9) against the firmware.
+* The Mosey/payload half is done and reusable regardless of how the driver question resolves.
+
+Evidence: live `/dev/kmsg` capture at
+`commandcode scratchpad/kmsg.log` (host), sequence 31230-32330; both reboots reproduced the same
+`ucfg_dp_destroy_intf` panic.
+
+## 2026-11-24 08:05 — the WCN6850 firmware has no PASSTHRU vdev support (driver path blocked)
+
+Tried the targeted host fix: `src/qcacld-patch/wondertap_nosta.py` skips
+`wlan_hdd_change_hw_mode_for_given_chnl()` in `__wlan_hdd_set_wondertap_channel()` when the STA count
+is zero (there is nothing for policy_mgr to update, and its `set dual mac config` was crashing the
+firmware), then goes straight to `sme_send_channel_change_req()`.
+
+Built `out/qca6490-wt-nosta.ko` (30,973,912 B, exact vermagic, 0 errors / 0 undefined) and loaded it
+with `wonder.ko`. The patch is confirmed live:
+
+```
+qca6490: [HDD] __wlan_hdd_set_wondertap_channel: S23_NOSTA_SKIP_HWMODE: no STA, setting channel directly
+cnss: MHI status cb is called with reason RDDM(4)          <- firmware reset anyway
+qca6490: [HDD] __wlan_hdd_set_wondertap_channel: wondertap vdev up failed:5
+```
+
+So the firmware resets on the **channel-change request for the PAS/NDI vdev**, independent of the
+dual-mac HW-mode change. The vdev create (`hdd_start_adapter`) was fine.
+
+Why: the S24 host layer checks two PASSTHRU firmware capabilities, and this firmware advertises
+neither (from the same boot's log, and `fw-api/fw/wmi_services.h`):
+
+| WMI service ext2 bit | Name | Advertised? |
+|---|---|---|
+| 496 | `WMI_SERVICE_PASSTHRU_VDEV_CHAN_HOP_SCHEDULE_SUPPORT` | **no** |
+| 506 | `WMI_SERVICE_PASSTHRU_VDEV_AMPDU_RA_SUPPORT` | **no** |
+
+```
+qca6490: [WMI] is_service_enabled_tlv: WMI service ext2 bit = 496 is not advertised by fw
+qca6490: [WMI] is_service_enabled_tlv: WMI service ext2 bit = 506 is not advertised by fw
+```
+
+Firmware identity: `HW: WCN6850, FW: 2.0.0.11.358.30`, `Target does not support 11BE`, `DBS is
+mandatory`. This build predates Samsung's Wondertap/PAS feature; the S24's qca6490-class firmware is
+where those service bits exist. **No host-side patch can add a missing firmware capability** — the
+PAS/NDI channel change is an unsupported WMI and the firmware asserts.
+
+### What this means
+
+* Samsung's Wondertap/PAS route on this exact S23 firmware is closed. Remaining options, none cheap:
+  1. **Firmware swap**: load a qca6490 `amss20.bin`/`phy_ucode20.elf` from a build whose firmware
+     advertises 496/506 (S24-class). We do not have one; it is a firmware change, not runtime-only, and
+     the project's rule is "no partition writes".
+  2. **Native port into the stock driver's NAN/NDI datapath** (which the firmware *does* support):
+     the weeks-scale route in `porting-map.md`; would provide raw TX/RX to `mosey_daemon` without PAS.
+  3. Accept no inbound on this phone; outbound (S23 → Mac/iPhone) keeps working.
+* The Mosey/payload half is done and independent: `src/moseyctl` reaches the daemon, builds `bul`/`bix`,
+  and will drive any future radio backend.
+
+Artifacts: `out/qca6490-wt-nosta.ko`; patch `src/qcacld-patch/wondertap_nosta.py`; capture
+`commandcode scratchpad/kmsg2.log` (host).
+
+## 2026-11-24 08:30 — all saved panics re-read: the firmware killer is the 11BE/MLO build, not PAS
+
+Pulled every panic the phone kept (`/data/log/dumpstate_lastkmsg_*_KP.log.gz`, `power_off_reset_reason*.txt`)
+to `out/crashes/` (gitignored). Six kernel panics today: 00:33 (`__list_add_valid`), 02:24 (`mac_open`),
+07:22 / 07:49 / 07:52 / 08:03 (`wlan_objmgr_vdev_release_ref_debug` ← `QDF_BUG` ← `qdf_list_destroy`).
+
+* **Every firmware reset has the same SFR**: `cmnos_thread.c:5054:0x8 Asserted in:0x15b4bf4:0x15c1728, line#233`,
+  ~0.72 s after `send_vdev_start_cmd_tlv` + the HTT peer map (`dp_peer_map_ast`).
+* **kp2 (02:24, t=5138–5169) is the S24 Wondertap build (`b24q`, 11BE+MLO) doing a plain STA connect**
+  to the AP on 5260 MHz — no PAS vdev at all — and it asserts identically, 5 times. Stock `55D` reloads fine.
+* kp5/kp6 (PAS start, fw type 9) show the self-peer map arriving with no host peer
+  (`dp_peer_map_ast: Peer is NULL for mac <self>`) and then the same SFR.
+
+Conclusion: "blocker 1" (patched driver STA never comes up) and "blocker 3" (PAS channel change kills the
+firmware) are **one bug**: the `WLAN_FEATURE_11BE`+`_MLO` host build (enabled only as a compile shim) is
+incompatible with this WCN6855 firmware's data path. The missing PASSTHRU service bits 496/506 were a
+red herring as the cause of the crash. Next: build Wondertap **without** 11BE/MLO (6 compile errors per
+`s24-wondertap.md` §4.2a), panic-on-bug off, then retest STA first, then `start`.
+
+## 2026-11-24 09:10 — no-11BE Wondertap driver: Wi-Fi works, firmware accepts the vdev
+
+`qca6490-wt-nobe-ndi.ko` (`build/build-qca6490-s24-nobe.sh`: WT on, **no 11BE/MLO**
+via `src/qcacld-patch/wt_no11be.py`, `PANIC_ON_BUG=n` via `nopanic.py`, fw type 7):
+
+1. **STA works**: `test-qca-driver.sh … 1` → `Wifi is connected to "the home 5 GHz Wi-Fi"`, ping 0 % loss,
+   `/sys/module/qca6490/parameters/passthru_fwtype = 7`. First receive-mode build ever to keep Wi-Fi.
+2. `wonder.ko` loads on top (phy `wonder`); `moseyctl run US 6,44,149 4802 15`
+   (`tools/inbound/wt-start-test.sh`) with STA connected:
+   * `vdev_start` for vdev 1 (fw NDI) at 2437 MHz is **accepted** — start response back in 18 ms;
+     **no `cmnos_thread.c` assert**.
+   * Host side fails: `dp_peer_map_ast: Peer is NULL for mac <self>` (no host self-peer),
+     `wma_vdev_start_resp_handler: Failed to get bssid`, `wondertap vdev up failed:15`, vdev delete
+     timeout → `cds_trigger_recovery_handler … reason code 33` → host-forced RDDM
+     (SFR `mhi_mmio_patched.c:201`, not a fw assert). **No kernel panic, no reboot** (nopanic works).
+   * Log: `out/crashes/wt1-nobe-ndi-start.log`.
+
+So the remaining gap is the host NDI lifecycle (self-peer, START-response dispatch, host-only UP) —
+OPAirDrop's documented fix set — not the firmware.
+
+## 2026-11-24 09:45 — receive vdev UP end to end; TX works, RX needs the monitor bridge
+
+Driver `qca6490-wt-nobe-ndi-lc.ko` (= no-11BE + `src/qcacld-patch/pas_ndi_lifecycle.py`: host self-peer
+for PAS/NDI, START-rsp dispatch, host-only UP):
+
+* STA works; `moseyctl run US 6 4800` → `S23 PAS rsp … status=0` → `host-only UP vdev 1` →
+  `[wondertap] Vendor init successful. State set to UP`, `wondertap0: link becomes ready`. 0 fw crashes.
+* **The phone's own stack then drove it**: GMS/Quick Share called `update(IN)` + `start([149])`;
+  Mosey came up on **5745 MHz / 80 MHz**, the framework moved STA from 5 GHz (`the home 5 GHz Wi-Fi`) to 2.4 GHz
+  (the home 2.4 GHz Wi-Fi) for DBS, `Registering synthetic SR TLV for mDNS _airdrop._tcp.local`.
+* Ch 44/5220 with STA on 5300 is refused: `STA MCC, CH hopping disabled` (no MCC on this fw).
+* **TX works** (wondertap0 tx ≈10/s, no errors), **RX = 0**: the fw (NDI identity) does not hand raw
+  AWDL frames up. Mac AirDrop does not list the phone.
+* RX plan = OPAirDrop's aux monitor: `wonder-rxbridge.ko` (`src/wonder-patch/wonder_rxbridge.h`,
+  param `rxbridge=mon0`) feeds `mon0` frames into `wonder_rx_handler`. `mon0` creation with this
+  driver needs `NL80211_MNTR_FLAG_OTHER_BSS` (`nl80211tool addmon <phy> mon0 otherbss`; without it
+  `__wlan_hdd_add_virtual_intf: Adding monitor interface not supported`). mon0 + wondertap0 coexist
+  (mon0 rx ≈8/s on 5745; STA drops). Bridge attached, not yet validated with a live Mosey session.
+* Gotchas: `rmmod wonder` during a session leaves `wondertap0` stuck (`if_up` EPERM), and a later
+  `rmmod qca6490` hangs (refcount −1) → reboot. Two `mosey_airdrop` keep-alive loops can run at once
+  (`Got callback on service which we did not register` SIGABRT loop) — keep one.
+* Scripts: `tools/inbound/{lc-run,wt-start-test,mosey-hold,mon-coexist,inbound-up,to-stock}.sh`.
+
+## 2026-11-24 10:05 — RX bridge works (phone joins the Mac's AWDL); TX does not reach the Mac
+
+Fresh boot → `inbound-up.sh <lc.ko> 0` (driver, `wonder-rxbridge.ko`, `mon0 otherbss` on 5745, bridge),
+then Quick Share **Receive** on the phone drives Mosey (ch 149, cc IN):
+* `mosey::protocol::peer: New peer at xx:xx:xx:xx:xx:xx -16dBm discovered`,
+  `New master has been elected: 9e:0d:…` (Mac's chan seq Ch8/Ch6 @op81, Ch149 @op128),
+  neighbour `fe80::9c0d:68ff:fe85:ba50` added, `Registering synthetic SR TLV for mDNS _airdrop._tcp.local`.
+* Counters: bridged 380, `mosey0` rx 66 / tx 17, wondertap0 tx ≈10/s. **RX path proven.**
+* Mac kernel (`AppleBCMWLAN awdl0`): `cachedPeerCount:0` in every sample 09:08–09:16 → the Mac never
+  hears the phone. TX via Samsung's PAS TX path on an fw-NDI vdev does not produce valid frames on air.
+  Next: OPAirDrop M4 — send wondertap TX through WMI mgmt TX (action → mgmt, QoS data →
+  `frame_type=DATA`, legacy 6 Mbps / 20 MHz, chanfreq = vdev freq).
+* Mac log tip: zsh shadows `log`; use `/usr/bin/log show …` (needs no sudo).
+* Boot gotcha: DFRoot's soft-reboot starts `mosey_airdrop` service.sh twice → two keep-alive loops.
+
+## 2026-11-24 10:35 — patched driver cannot be unloaded after a receive session
+
+`rmmod qca6490` hangs (refcount −1) with the lc driver even with no Mosey session and `wonder`
+unloaded cleanly, once a PAS/NDI session has run in that boot. Swap from **stock** is fine. Workflow:
+reboot → (DFRoot) → `inbound-up.sh <new.ko> 0`. Unload leak to investigate later (self-peer/wakelock
+in `pas_ndi_lifecycle.py` hunks B/C/K are the suspects).
+
+## 2026-11-24 10:55 — **Mac lists the S23 in AirDrop; inbound transfer running**
+
+Reboot → DFRoot (tapped `df.root:id/btnRun` via uiautomator) → `inbound-up.sh qca6490-wt-nobe-ndi-tx.ko 0`
+(driver = no-11BE + NDI lifecycle + **raw TX bridge** `src/qcacld-patch/pas_ndi_rawtx.py`: wondertap
+TX → `wlan_mgmt_txrx_mgmt_frame_tx` on the self-peer, OFDM 6 Mbps / 20 MHz, `frame_type` DATA for
+AWDL QoS data) + `wonder-rxbridge.ko` on `mon0` (5745, otherbss) + Quick Share Receive on the phone.
+
+* User: **"it's visible now on mac"** — first time the S23 appears in the Mac's AirDrop.
+* File send in progress: `mosey0` rx 2.1 MB in 35 s (~60–100 KB/s), tx 163 KB (ACKs),
+  `passthru_rawtx_sent` 2129, failed 0, dropped 0.
+
+## 2026-11-24 11:05 — **Mac → S23 AirDrop works (small file, verified)**
+
+* a 19.6 KB `.xlsx` spreadsheet, Mac → S23 via Finder AirDrop, accepted in Quick Share; landed in
+  `/sdcard/Download/Quick Share/`. SHA-256 on phone == Mac:
+  <hash>.
+* Larger file: accepted, Quick Share shows `progress = 0.0` throughout; `mosey0` rx climbed to 6.2 MB
+  (~70 KB/s) then stalled at ~125 s. No rawtx failures (`passthru_rawtx_failed=0`), but mosey_daemon
+  logged bursts of `Error sending radiotap data frame: PcapError("send: Try again")` (EAGAIN from the
+  rawtx queue cap 256 / workqueue backpressure).
+* Working stack: `qca6490-wt-nobe-ndi-tx.ko` (no 11BE + `pas_ndi_lifecycle.py` + `pas_ndi_rawtx.py`)
+  + `wonder-rxbridge.ko` + `mon0` (`nl80211tool addmon <phy> mon0 otherbss`, 5745) + Quick Share
+  Receive. Bring-up: reboot → DFRoot → `tools/inbound/inbound-up.sh <tx.ko> 0`.
+
+Open items: large-file stall/throughput (OPAirDrop: RX MAC filter → native REO, A-MSDU, TX batching,
+higher rate); STA drop while mon0 exists; driver unload hang after a session; packaging as a module.
+
+## 2026-11-24 12:55 — operational gotchas found while testing
+
+* **Location must be on**: with `location_mode 0` the Mosey app's `WifiManager.getCountryCode()` throws
+  `SecurityException`, falls back to `00`, and never starts the radio.
+* **Quick Share visibility must be Everyone** (Samsung reverts it after 10 min): with
+  `ReceiveManagerUpdate(... isEveryoneMode=false)` GMS never calls Mosey `start`, so a Mac send hangs at
+  "Waiting…" with no accept dialog.
+* With the HW RX filter armed (tx2), monitor copies of frames to our MAC carry the AWDL LLC/SNAP twice
+  (and the Mac starts using A-MSDU) → mosey "data header - Tag" parse errors; fixed in
+  `wonder-rxbridge3.ko` (A-MSDU split + duplicate-LLC strip, `src/wonder-patch/wonder_amsdu.h`).
+* DFRoot: a failed LAUNCH ROOT needs a reboot before retrying; KernelSU must be picked as su manager.
+
+## 2026-11-24 13:40 — throughput diagnosis (bridge3, tx2)
+
+* Mosey app gets killed as an empty cached process (`Killing … com.google.android.mosey (adj 985): empty #33`)
+  → `Mosey caller is dead. Disabling mosey`. Play services binds `ExternalSharingService` only while
+  Quick Share is in a send/receive flow (`Starting/Shutting down external provider registry`); toggling
+  Send→Receive re-binds it. Starting the service as uid 1000 keeps the app alive between flows.
+* RX filter ON + monitor bridge: HW ACKs, but frames to our MAC mostly vanish from mon0 → 4.5 KB/s.
+* RX filter OFF + bridge3 (A-MSDU split, dup-LLC strip): Quick Share shows real progress; goodput
+  ≈17 KB/s for ≈150 KB/s radio (Mac retries each frame ~10x; mon0 captures all copies).
+* Next: native RX of filtered frames (OPAirDrop M8: raw decap + target peer / DP drop hook → wonder)
+  and MAC-retry de-dup in the bridge.
+* Mac tool: `scratchpad/tools/airdrop` (NSSharingService picker; needs one click — no Accessibility).
+
+## 2026-11-24 14:20 — 10 MB inbound verified; MAC-retry dedup
+
+`wonder-rxbridge4.ko` (A-MSDU split + dup-LLC strip + MAC-retry de-dup), filter OFF, tx2 driver:
+`s23-test-10M.bin` Mac → S23 in ~6–7 min (~24–33 KB/s); SHA-256 on phone ==
+`fc55de9a3393fe7d7ba56809a71e0fb67fda3a9d404a814bb0623fe6affaf959`. De-dup drops ~2/3 of captured
+frames (dup 14,515 vs delivered 6,794 at 29%). Bottleneck is now on air: no MAC ACK → Mac retries.
+Next: `qca6490-wt-nobe-ndi-rx.ko` probe (filter ON) to see where HW-ACKed frames land.
+
+## 2026-11-24 14:50 — RX probe: HW-ACKed frames never reach the host
+
+`qca6490-wt-nobe-ndi-rx.ko` (probe in `dp_rx_wbm_err_process` null-peer path): with the RX filter armed
+(fw `last_reply=1`), a Mac send stalls at "Waiting…"; probe `nullpeer=0`, all WBM/REO/RXDMA error
+counters 0, bridge sees only broadcast. The firmware drops frames to our MAC before the host (no peer
+on the NDI vdev). No cheap host hook exists; faster RX needs the full native path (NAN_DATA target
+peer + RAW decap + ADDBA, OPAirDrop M8/M9, LI-DP port, 1000+ lines). Monitor path (filter OFF)
+stays the working configuration (~25–35 KB/s, verified up to 10 MB).

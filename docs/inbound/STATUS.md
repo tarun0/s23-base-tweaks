@@ -1,6 +1,6 @@
 # Inbound AirDrop — status dashboard
 
-Updated 2026-11-24 03:30. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
+Updated 2026-11-24 07:55. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 
 ## Working
 
@@ -17,6 +17,12 @@ Updated 2026-11-24 03:30. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
   self-managed custom regdomain (`wonder_set_custom_regulator` → `ieee80211_register_hw -12`), and load
   wonder **after** the driver's reinit (`Wondertap provider not registered` otherwise). Proven with
   `src/wonderprobe` reading `qca_s23_wonder_priv` non-NULL (`ver=10`, `ops` set).
+* **Mosey `start` driven natively** (`src/moseyctl`): `version`=3, `update <cc>`, and
+  `start <channels> <bix>` all reach `mosey_server` with a hand-built `bul` — no app capture needed. On
+  the **stock** driver the request decodes (`Starting mosey on channels [...]`, `channel_bandwidth=Mhz80`)
+  and fails cleanly at `Could not find wiphy <wonder>`. With wonder loaded (Wi-Fi off) it creates
+  `wonder0`, sets the channel, and — after `update US` (the driver needs the country code cached) —
+  reaches `wlan_hdd_wondertap_init`.
 
 ## Blocked / negative results
 
@@ -28,8 +34,19 @@ Updated 2026-11-24 03:30. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 * **Patched driver STA never comes up** (`wlan0 DOWN`), and enabling Wi-Fi with wonder already loaded
   made the phone disappear from USB/Wi-Fi ADB (firmware assert or boot loop). The 11BE/MLO config is not
   a Samsung-shipped qca6490 config. Phone is offline pending its next boot (stock returns).
+* **BLOCKED BY FIRMWARE: the WCN6850 has no PASSTHRU vdev support.** `start` reaches
+  `wlan_hdd_wondertap_init`; the psoc idle restart succeeds, but every channel-change attempt for the
+  PAS/NDI vdev resets the firmware (`MHI ... RDDM(4)`). Skipping the dual-mac HW-mode change when there
+  is no STA (`src/qcacld-patch/wondertap_nosta.py`, built as `out/qca6490-wt-nosta.ko`) does not help —
+  the crash is the channel change itself. The firmware advertises **neither**
+  `WMI_SERVICE_PASSTHRU_VDEV_CHAN_HOP_SCHEDULE_SUPPORT` (ext2 bit 496) nor
+  `WMI_SERVICE_PASSTHRU_VDEV_AMPDU_RA_SUPPORT` (506): `is_service_enabled_tlv: ... not advertised by
+  fw`. FW is `2.0.0.11.358.30` (WCN6850), `Target does not support 11BE`, DBS mandatory — a build from
+  before Samsung's Wondertap/PAS feature. No host patch can add a missing firmware capability.
+  The driver's error path also panics (`ucfg_dp_destroy_intf`, `PANIC_ON_BUG`) → reboot.
 * **ShareLive Receive is gated on Wi-Fi on**; the UI will not start Mosey’s receive path while Wi-Fi is
-  disabled. Driving the Mosey native service directly (or fixing the driver STA) is the open route.
+  disabled. Driving the Mosey native service directly (done) removes that gate, but the driver still has
+  to accept the PAS vdev without a STA.
 * bg-8’s 0-undefined `qca6490-s24pas-kapi.ko` does **not** register the provider (built without the PAS
   provider config); G’s `qca6490-wondertap-ndi.ko` does.
 
@@ -53,13 +70,17 @@ Updated 2026-11-24 03:30. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
 
 ## Next
 
-1. **Recover the phone first.** It dropped off USB/Wi-Fi after the Wi-Fi-enable crash; a normal boot
-   restores the stock driver and the outbound module. A watcher is armed for ADB/USB reappearance.
-2. **Re-test the working pair without the Wi-Fi trigger:** G’s `qca6490-wondertap-ndi.ko`, wait for the
-   reinit, then `wonder.ko` (no custom regdomain), then drive Mosey **without** enabling the STA —
-   e.g. bind/call the native `IMoseyService` or start a ShareLive **Send** session (which brings the
-   radio up) rather than the Receive tab that insists on Wi-Fi.
-3. If the STA path is needed, fix the S24 driver’s Wi-Fi bring-up: stop using the 11BE/MLO config on a
-   6E chip (build without it and shim the few 11be types), or find the register/INI difference.
-4. Keep the NAN ini gate in the final module (bind + one driver reload).
-5. Re-verify outbound after each step; every experiment commits with its revert.
+The Wondertap/PAS driver route is **blocked by this phone's firmware** (no PASSTHRU vdev services
+496/506). Options, none of them a runtime-only quick win:
+
+1. **Firmware swap (the only way to keep this driver path):** load a qca6490 `amss20.bin` /
+   `phy_ucode20.elf` whose firmware advertises 496/506 (S24-class). We do not have one; it is a
+   firmware change, not a runtime module load, and breaks the project's "no partition writes" rule.
+2. **Native port into the stock driver's NAN/NDI datapath** (which this firmware does support): the
+   weeks-scale route in `porting-map.md`; gives raw TX/RX to `mosey_daemon` without PAS.
+3. **Accept no inbound** on this phone; outbound (S23 → Mac/iPhone) stays working via the Mosey module.
+
+Whatever the radio backend, the Mosey side is ready: `src/moseyctl` reproduces `update`+`start` and
+`src/moseyctl/mkbix.py` emits the config. If a firmware with 496/506 is ever tried, first make failures
+non-fatal (build without `PANIC_ON_BUG`, fix `ucfg_dp_destroy_intf`) so a bad start returns instead of
+rebooting.

@@ -34,8 +34,9 @@ mind whenever a path or a firmware name looks S918-flavoured.
 
 ## Rules (follow these on the user's phone)
 
-1. **Show the user every script before running it on the phone**, and wait for their go-ahead. Explain
-   what it changes and how to undo it.
+1. **Show the user every script you run on the phone** (what it changes and how to undo it). The user
+   has given standing approval (2026-11-24): no need to wait for a go-ahead, but keep showing it as you
+   go. Rules 2–10 still apply.
 2. **Never write to a partition.** Use module loads, tmpfs/overlayfs RAM overlays, bind mounts and
    runtime settings only. A reboot must always restore stock.
 3. **Never touch the sales code**: `mps_code.dat`, `sales_code.dat`, `omc.info`,
