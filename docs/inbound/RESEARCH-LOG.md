@@ -856,3 +856,11 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   and sends without following the peer's availability windows. Whether a send works depends on how much
   time the iPhone spends on Ch149, which we can't control. Mac (Ch149-heavy schedule, or LAN) is reliable;
   iPhone is best-effort.
+
+## 2026-11-24 18:23 — 2.4 GHz STA kills monitor RX; iPhone send still fails on 5 GHz
+
+* S23 STA on 2.4 GHz (2447): Mosey keeps the STA (DBS), and mon0 on 5745 receives 0 frames, so no AWDL
+  peers are found at all. Back on 5 GHz: Mosey drops the STA, mon0 receives, the Mac appears in 1 s
+  and the iPhone in ~35 s.
+* iPhone send on 5 GHz: ASK accepted, ~4 KB/s, ~134 KB, then UPLOAD timeout. 4/4 failures today vs
+  1 success earlier.

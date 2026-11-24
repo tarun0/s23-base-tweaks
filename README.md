@@ -25,6 +25,8 @@ the one way this kind of tweak can leave you with a phone that reboots instead o
     bridge in `wonder.ko`; ~15–35 KB/s. With inbound on, sends go over AWDL at ~200–450 KB/s: reliable
     to Macs, **intermittent to iPhones** (our radio is fixed on channel 149 and can't follow the
     iPhone's AWDL schedule; uploads often time out). Macs on the same Wi-Fi are much faster over LAN.
+    Keep the S23 on **5 GHz Wi-Fi or none** while using AirDrop: on 2.4 GHz the receive monitor gets no
+    frames and Apple devices aren't found. An iPhone can take ~30 s to appear.
     Both directions ship as one module with two toggles,
     [`extras/s23-airdrop`](extras/s23-airdrop/README.md); how inbound works is in
     [docs/inbound/RESEARCH-LOG.md](docs/inbound/RESEARCH-LOG.md).
