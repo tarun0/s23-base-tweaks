@@ -7,7 +7,7 @@ set -u
 KO=$1; KEEP=${2:-0}
 [ -f "$KO" ] || { echo "no such file: $KO" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
-LOCKDIR="<workdir>/PHONE.LOCK"
+LOCKDIR=${PHONE_LOCK:-${TMPDIR:-/tmp}/s23-phone.lock}
 mkdir -p "$(dirname "$LOCKDIR")"
 waited=0
 while ! mkdir "$LOCKDIR" 2>/dev/null; do

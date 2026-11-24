@@ -7,7 +7,7 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-LOCKDIR=${PHONE_LOCK:-$HOME/s23-work/PHONE.LOCK}
+LOCKDIR=${PHONE_LOCK:-${TMPDIR:-/tmp}/s23-phone.lock}
 LOG=$HERE/phone.log
 mkdir -p "$(dirname "$LOCKDIR")"
 [ $# -ge 1 ] || { echo "usage: $0 '<shell command>'" >&2; exit 2; }

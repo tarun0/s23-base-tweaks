@@ -5,7 +5,7 @@ set -u
 [ $# -ge 3 ] || { echo "usage: $0 <driver.ko> <wonder.ko> <probe.ko> [keep]" >&2; exit 2; }
 DRV=$1; WON=$2; PROBE=$3; KEEP=${4:-1}
 HERE=$(cd "$(dirname "$0")" && pwd)
-LOCKDIR="<workdir>/PHONE.LOCK"
+LOCKDIR=${PHONE_LOCK:-${TMPDIR:-/tmp}/s23-phone.lock}
 mkdir -p "$(dirname "$LOCKDIR")"
 while ! mkdir "$LOCKDIR" 2>/dev/null; do
   pid=$(cat "$LOCKDIR/pid" 2>/dev/null)

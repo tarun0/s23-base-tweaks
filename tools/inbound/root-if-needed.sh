@@ -3,8 +3,8 @@
 # LAUNCH ROOT (the button is df.root:id/btnRun at 540,618 on this phone). Holds the phone lock.
 # Usage: tools/inbound/root-if-needed.sh [serial]
 set -u
-SER=${1:-<serial>}
-LOCKDIR="<workdir>/PHONE.LOCK"
+SER=${1:-$(adb get-serialno)}
+LOCKDIR=${PHONE_LOCK:-${TMPDIR:-/tmp}/s23-phone.lock}
 mkdir -p "$(dirname "$LOCKDIR")"
 waited=0
 while ! mkdir "$LOCKDIR" 2>/dev/null; do

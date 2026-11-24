@@ -4,7 +4,7 @@
 set -u
 SECS=${1:-35}
 HERE=$(cd "$(dirname "$0")" && pwd)
-LOCKDIR="<workdir>/PHONE.LOCK"
+LOCKDIR=${PHONE_LOCK:-${TMPDIR:-/tmp}/s23-phone.lock}
 mkdir -p "$(dirname "$LOCKDIR")"
 waited=0
 while ! mkdir "$LOCKDIR" 2>/dev/null; do

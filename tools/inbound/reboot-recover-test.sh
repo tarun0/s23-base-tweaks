@@ -4,8 +4,8 @@
 # falls back to tapping DFRoot's LAUNCH ROOT, then verifies the mosey_airdrop module.
 # Usage: tools/inbound/reboot-recover-test.sh [serial]
 set -u
-SER=${1:-<serial>}
-LOCKDIR="<workdir>/PHONE.LOCK"
+SER=${1:-$(adb get-serialno)}
+LOCKDIR=${PHONE_LOCK:-${TMPDIR:-/tmp}/s23-phone.lock}
 mkdir -p "$(dirname "$LOCKDIR")"
 waited=0
 while ! mkdir "$LOCKDIR" 2>/dev/null; do
