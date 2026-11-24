@@ -844,3 +844,15 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   slots off-channel (`New master ch seq` shows 🚫 and Ch6 slots), so bursts sent while the peer is away
   are lost and TCP backs off until the 30 s upload timeout. Fixing that means syncing TX to the AWDL
   schedule (TSF) in the driver.
+
+## 2026-11-24 18:13 — S23 → iPhone is intermittent; depends on the iPhone's AWDL schedule
+
+* Two more v1.1.4 sends to the iPhone failed the same way. The third crawled at 2–4 KB/s from the first
+  second, with mosey0 RX ≈ TX (~140 KB each), then hit the 30 s UPLOAD timeout. The one success
+  (v1.1.1, 13:16) ran at ~450 KB/s immediately with the same driver, Wi-Fi state and mon0 timing.
+* With the iPhone disconnected from its Wi-Fi network (Control Center), Mosey on the S23 no longer
+  discovered it at all: no AWDL peer on Ch149.
+* Conclusion: our radio is fixed on Ch149 (no firmware channel hopping or MCC; HW_CHANNEL_HOPPING=false)
+  and sends without following the peer's availability windows. Whether a send works depends on how much
+  time the iPhone spends on Ch149, which we can't control. Mac (Ch149-heavy schedule, or LAN) is reliable;
+  iPhone is best-effort.
