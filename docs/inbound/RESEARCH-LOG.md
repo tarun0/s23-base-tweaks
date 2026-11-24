@@ -864,3 +864,17 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   and the iPhone in ~35 s.
 * iPhone send on 5 GHz: ASK accepted, ~4 KB/s, ~134 KB, then UPLOAD timeout. 4/4 failures today vs
   1 success earlier.
+
+## 2026-11-24 19:00 — ROOT CAUSE of the AWDL send failures: Play Store updated Mosey
+
+* Play Store silently updated `com.google.android.mosey` at 13:59 (1.0.927074190, versionCode 27391,
+  the module's copy → 1.0.980159239, versionCode 60715, in /data/app), ~40 min after the last good send.
+  The user's Play auto-update setting doesn't cover Google system components.
+* With the update, every AWDL upload (Mac and iPhone, every module version) stalled after ~100–140 KB.
+  After `cmd package uninstall-system-updates com.google.android.mosey`, an S23 → Mac AWDL upload
+  succeeded in ~1 s. **The channel-schedule / TSF theories above (17:55–18:50) were wrong.** So was
+  "A-MSDU batching breaks sends": v1.1.2 was tested on the updated Mosey, so batching is untested.
+* Removing the update reset Mosey's runtime permissions (re-granted). The old build doesn't request
+  READ_MEDIA_VIDEO, so videos shared from Gallery fail with a SecurityException; share from My Files.
+* v1.1.5: service.sh (boot) and the inbound watcher (every 1 s) remove a Mosey update as soon as
+  `/data/app/*/com.google.android.mosey-*` appears, then re-grant the permissions.

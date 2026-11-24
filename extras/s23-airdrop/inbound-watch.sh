@@ -7,9 +7,17 @@ log() { echo "$(cut -d' ' -f1 /proc/uptime) $*" >> $L; }
 [ "$(cat $L 2>/dev/null | wc -c)" -gt 262144 ] && mv -f $L $L.1
 MON_FREQ=5745; [ -f $S/config ] && . $S/config
 SVC=com.google.android.mosey/.ExternalSharingService
+PERMS="BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION ACCESS_MEDIA_LOCATION ACCESS_LOCAL_NETWORK READ_MEDIA_VISUAL_USER_SELECTED"
 i=0; last=
 state() { [ "$last" = "$1" ] || { last=$1; log "$1"; }; }
 while true; do
+  # Play Store silently updates Mosey into /data/app; that build (seen: 1.0.980159239) stalls every AWDL
+  # upload. The module's copy in /system_ext is the known-good one, so drop the update as soon as it lands.
+  if ls -d /data/app/*/com.google.android.mosey-* >/dev/null 2>&1; then
+    cmd package uninstall-system-updates com.google.android.mosey >/dev/null 2>&1
+    for p in $PERMS; do pm grant --user 0 com.google.android.mosey android.permission.$p 2>/dev/null; done
+    log "Mosey Play Store update removed, permissions re-granted"
+  fi
   has_wt=0; ip link show wondertap0 >/dev/null 2>&1 && has_wt=1
   has_mon=0; ip link show mon0 >/dev/null 2>&1 && has_mon=1
   # mon0 for every Mosey session (send to iPhones needs it too); the driver keeps the STA up

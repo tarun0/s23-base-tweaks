@@ -50,6 +50,11 @@ outbound() {
     log "mosey_server loop already running; not starting another"
     return 0
   fi
+  # Play Store auto-updates Mosey into /data/app; the newer build (seen: 1.0.980159239) stalls every
+  # AWDL upload with our mosey_server. Drop the update so the module's version runs.
+  if ls -d /data/app/*/com.google.android.mosey-* >/dev/null 2>&1; then
+    log "Mosey was updated by Play Store; removing the update: $(cmd package uninstall-system-updates com.google.android.mosey 2>&1 | tail -n 1)"
+  fi
   for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION \
            ACCESS_BACKGROUND_LOCATION ACCESS_MEDIA_LOCATION ACCESS_LOCAL_NETWORK READ_MEDIA_VISUAL_USER_SELECTED; do
     pm grant --user 0 com.google.android.mosey android.permission.$p 2>/dev/null
