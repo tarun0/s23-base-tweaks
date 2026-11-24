@@ -22,9 +22,11 @@ the one way this kind of tweak can leave you with a phone that reboots instead o
     Mosey SELinux policy, so the only piece needed is Google's Mosey app installed as a system app.
     No Wi-Fi driver or firmware is touched. Verified **S23 → Mac/iPhone**.
   * **Inbound (Mac/iPhone → S23)**, experimental: a patched `qca6490` driver plus a monitor-receive
-    bridge in `wonder.ko`; ~15–35 KB/s. With inbound on, sends go over AWDL at ~200–450 KB/s: reliable
-    to Macs, **intermittent to iPhones** (our radio is fixed on channel 149 and can't follow the
-    iPhone's AWDL schedule; uploads often time out). Macs on the same Wi-Fi are much faster over LAN.
+    bridge in `wonder.ko`; ~15–35 KB/s. With inbound on, sends go over AWDL at ~165–450 KB/s (49.9 MB
+    to a Mac verified twice; iPhone verified with ~3 MB, not retested since v1.1.6). Macs on the same
+    Wi-Fi are faster over LAN. Share from My Files or a file manager: Gallery videos fail with the
+    pinned Mosey. If sends stall at ~100 KB, check that Play Store hasn't updated Mosey (the module
+    removes such updates). Status, numbers and open work: [docs/inbound/HANDOFF.md](docs/inbound/HANDOFF.md).
     Keep the S23 on **5 GHz Wi-Fi or none** while using AirDrop: on 2.4 GHz the receive monitor gets no
     frames and Apple devices aren't found. An iPhone can take ~30 s to appear.
     Both directions ship as one module with two toggles,

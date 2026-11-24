@@ -890,3 +890,17 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   SEND intent, Mac on 5 GHz), sha256 `681a1c17…` matches. Driver: sent=41851, retried=170, failed=0.
 - Quick Share's UI showed "Waiting" near the end while the Mac had already finished; UI lag only.
 - Still open: Gallery shares (old Mosey can't read Gallery media URIs), iPhone retest, `amsdu_max>1`.
+* Run 2, same file: OK, SHA-256 identical, ~5 min (≈165 KB/s), ~36,300 frames, retried +5,279, failed +1.
+  Slower than v1.1.5's ~400 KB/s; v1.1.5 used the tx3 driver (no batching code), so the difference is
+  the shallow queue, the retries or the radio, not batching. Not yet A/B-tested.
+
+## 2026-11-24 20:56 — A-MSDU batching fails on the pinned Mosey too; Gallery photo was not the cause
+
+* `passthru_amsdu_max=5` set live on v1.1.6, then a 198 KB photo shared from Gallery to the Mac: the URI
+  read fine (no SecurityException, vc 27391), ASK accepted at +5 s, 54 aggregates / 115 subframes sent
+  with 0 TX failures, then `UPLOAD request failed: SocketTimeoutException` at +30 s. `mosey_daemon`
+  clean, peer stayed in the table.
+* Same pattern as v1.1.2 (17:30), now without the Play Store Mosey in play: the Mac rejects our
+  A-MSDU frames. Batching stays off. Gallery photos are untested with batching off; Gallery videos
+  still fail on the old Mosey (no READ_MEDIA_VIDEO).
+* Handoff with numbers and future-work routes: `docs/inbound/HANDOFF.md`.

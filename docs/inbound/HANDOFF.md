@@ -1,162 +1,177 @@
-# Inbound AirDrop on the S23 — handoff (2026-11-24 07:45)
+# AirDrop on the Galaxy S23 base (qca6490): handoff
 
-Read this first; then `docs/inbound/STATUS.md` and the last ~60 lines of `docs/inbound/RESEARCH-LOG.md`.
+State as of 2026-11-24, module `s23_airdrop` **v1.1.6**. This is the page to read if you want to pick
+the work up. The day-by-day record (including the wrong turns) is
+[`RESEARCH-LOG.md`](RESEARCH-LOG.md); the older pre-success handoff is in git history.
 
-## TL;DR
+## 1. Where it stands
 
-The inbound radio is **built** (patched qca6490 driver + `wonder.ko` load, register with the Wondertap
-provider, create phy `wonder`) and **Mosey's `start` is now reproduced natively** (`src/moseyctl`),
-so the session no longer needs the app or a Frida capture. Driving `start` reaches
-`wlan_hdd_wondertap_init`, where the WCN6855 firmware resets during the PAS concurrency HW-mode change
-(`set dual mac config` → RDDM), and the driver's error path then panics (`ucfg_dp_destroy_intf`,
-`PANIC_ON_BUG`) → reboot. The vdev identity (NDI vs PAS) has not been reached yet. See
-`RESEARCH-LOG.md` 2026-11-24 07:55.
+| Direction | Path | Status | Measured |
+|---|---|---|---|
+| S23 → Mac, same Wi-Fi | Mosey over the LAN (no AWDL radio needed) | **Works** | not timed; fastest path |
+| S23 → Mac over AWDL | Mosey + patched driver raw TX | **Works**, 49.9 MB twice, SHA-256 identical | 165–450 KB/s (see §3) |
+| S23 → iPhone over AWDL | same | **Worked** on v1.1.1 (~3 MB); **not retested** since the Mosey fix | ~450 KB/s peak |
+| Mac → S23 | patched driver + monitor RX bridge into `wonder` | **Works, slow**; 19.6 KB, 1 MB, 10 MB SHA-256 identical | 15–35 KB/s |
+| iPhone → S23 | same | not verified | — |
+| Share from Gallery | Mosey app reading `content://media/…` | **Partly**: videos fail (old Mosey lacks the permission); a photo failed today, but in a batching test (§4.2) | — |
 
-## Phone state right now
+Phone: SM-S911U1, firmware `S911U1UEU8GZIF` (One UI 9 / Android 17), kernel
+`5.15.197-android13-8-34343818-abS911U1UEU8GZIF`, root via DFRoot + KernelSU. Wi-Fi chip qca6490
+(WCN6855 family). Nothing is written to any partition; a reboot restores stock.
 
-* SM-S911U1, S911U1UEU8GZIF, One UI 9, kernel `5.15.197-android13-8-34343818-abS911U1UEU8GZIF`.
-* **Stock `qca6490` loaded, Wi-Fi enabled**, Mosey `IMoseyService` up, serial `<serial>`.
-* Root via DFRoot + KernelSU; `su -c id -u` currently returns 0. After a crash-reboot root can be
-  missing; the user roots manually with DFRoot **LAUNCH ROOT**. The automated tap helper
-  (`tools/inbound/root-if-needed.sh`) is unreliable.
-* Nothing is written to partitions. A reboot always restores stock.
+## 2. How it works (one paragraph per piece)
 
-## Verified working
+* **Outbound (Mosey-only).** One UI 9 already ships the Quick Share UI and the SELinux policy for
+  Google's Mosey AirDrop stack. The module mounts the S24's `MoseyApp`, `mosey_server` and
+  `libmosey_daemon_ffi.so` into `/system_ext` from RAM at `post-fs-data`, starts the daemon, and
+  sets two Play services Nearby flags so Quick Share hands Apple targets to Mosey. Without an AWDL
+  radio, Mosey falls back to the LAN: Macs on the same network work, iPhones are not listed.
+* **AWDL radio.** The stock `qca6490` driver is swapped at boot for a rebuild of Samsung's S24
+  qcacld-3.0 with Wondertap, patched to run on this firmware:
+  * no 802.11be/MLO (`wt_no11be.py`; the 11BE build crashed the WCN6855 firmware);
+  * the PAS vdev is created as firmware type 7 (NDI), because this firmware has no PASSTHRU vdev,
+    with a host self-peer and host-only UP (`pas_ndi_lifecycle.py`);
+  * TX goes out through the WMI management path (`wlan_mgmt_txrx_mgmt_frame_tx`) as raw frames
+    (`pas_ndi_rawtx*.py`), because the firmware's NDI identity won't put PAS data frames on air;
+  * an OTHER_BSS monitor (`mon0`) no longer disconnects the STA (`mon_keep_sta.py`).
+* **RX.** The firmware does not pass AWDL frames up on the NDI vdev, so a monitor interface (`mon0`, on
+  5745 MHz / ch 149) captures everything and `wonder.ko`'s rx bridge feeds it into Wondertap. The
+  bridge splits A-MSDUs, strips a duplicated LLC/SNAP and de-duplicates MAC retries
+  (`src/wonder-patch/`). We can't MAC-ACK, so the Mac retries every frame; that is why inbound is slow.
+* **Watcher.** `inbound-watch.sh` brings `mon0` up while Mosey has a session and down afterwards,
+  keeps Mosey's service alive, and removes any Play Store update to Mosey (§3.1).
 
-* S23 → Mac/iPhone outbound with the `mosey_airdrop` module (v1.0.3).
-* Wonder radio: kapi driver + no-reg `wonder.ko` → `Wonder Virtual Soft-MAC Driver loaded successfully`,
-  `wonder: connected to wlan ver 10 (wonder ver 10)`, `/sys/class/ieee80211/wonder` exists.
-* Native binder client reaches `com.google.android.moseyservice.IMoseyService/default`; **version = 3**.
+Build: `build/build-qca6490-s24-nobe.sh` (Docker, S23 kernel tree + S24 WLAN source; each patch is a
+flag, all on by default). Module: `extras/s23-airdrop/build.sh`. Every patch is an idempotent Python
+script under `src/qcacld-patch/` with its reasoning in the docstring.
 
-## Artefacts (they live in worktree `out/`, gitignored — they survive a session clear)
+## 3. Numbers
 
-```
-<workdir>/wt/pas-ndi/out/qca6490-s24pas-kapi.ko
-    30,973,768 B; 504 imports; 0 CRC mismatches; 0 undefined; name=qca6490; provider registered
-<workdir>/wt/s24-wondertap/out/wonder.ko
-    115,544 B; no custom regdomain; 73 imports; 0 CRC mismatches; depends=qca6490
-<workdir>/wt/s24-wondertap/out/wonderprobe.ko
-    139,400 B; reads qca_s23_wonder_priv and prints ver/ops
-<workdir>/wt/s24-wondertap/out/qca6490-wondertap-ndi.ko
-    alternative driver (provider, 8 unversioned but loadable imports)
-<repo>/out/stock-qca6490.ko
-    pulled stock module (21,681,256 B)
-```
+### 3.1 The one thing that broke everything
 
-Sources in the main repo: `src/wonder-patch/wonder_mac80211.c` (custom regdomain call commented out),
-`src/moseyctl/moseyctl.c` (native AIBinder client), `src/wonderprobe/`, `src/qcacld-patch/` (kapi compat),
-`tools/inbound/wonder-wait-test-host.sh`, `wonder-wait-test.sh`, `test-wondertap.sh`.
+From ~14:00 to 19:00 every AWDL send failed after ~100–140 KB, on every module version. Five
+hours of driver theories (A-MSDU, channel schedule, TSF sync) were wrong. The cause: **Play Store
+silently updated Mosey** (1.0.927074190, vc 27391 → 1.0.980159239, vc 60715, into `/data/app`). The
+newer app stalls every AWDL upload with the S24's `mosey_server`. Since v1.1.5 the module runs
+`cmd package uninstall-system-updates com.google.android.mosey` at boot and on every watcher tick, and
+re-grants the runtime permissions the uninstall resets. **If AWDL sends start stalling, check
+`dumpsys package com.google.android.mosey | grep versionName` first.**
 
-## The working load sequence (no Wi-Fi enable)
+### 3.2 S23 → Mac over AWDL, by version
 
-```
-cd "<repo>"
-sh tools/inbound/wonder-wait-test-host.sh \
-  "<workdir>/wt/pas-ndi/out/qca6490-s24pas-kapi.ko" \
-  "<workdir>/wt/s24-wondertap/out/wonder.ko" \
-  "<workdir>/wt/s24-wondertap/out/wonderprobe.ko" 1
-```
+| Version | Driver | Batching | Queue stop/wake | Result |
+|---|---|---|---|---|
+| v1.1.1 | tx3 | none (not built in) | 768 / 256 | 185–280 KB/s; raising the unicast rate to VHT MCS7 2SS changed nothing |
+| v1.1.5 | tx3 | none | 768 / 256 | ~400 KB/s, then the link died at ~11 MB of 30 MB |
+| v1.1.6 run 1 | tx5 (rawtx3) | off (`amsdu_max=1`) | 96 / 32 | 49.9 MB OK; retried 170, failed 0; not timed |
+| v1.1.6 run 2 | tx5 (rawtx3) | off | 96 / 32 | 49.9 MB OK in ~5 min ≈ **165 KB/s**; ~36,300 frames (~1.37 KB each); retried 5,279, failed 1 |
+| v1.1.6 + `amsdu_max=5` live | tx5 | on | 96 / 32 | 198 KB photo: ASK accepted, 54 aggregates (115 subframes) sent, then 30 s upload timeout |
 
-It disables Wi-Fi (stock), loads the driver, polls `qca_s23_wonder_priv` with the probe until the
-driver's reinit publishes it, then loads `wonder.ko`. Expect `RESULT: wonder loaded`.
-**Never run `cmd wifi set-wifi-enabled enabled` while the patched driver is loaded** — it crashes/reboots
-the phone every time (with or without the HALs started).
+What killed v1.1.5 at ~11 MB: the WMI management descriptor pool ran dry
+(`QDF_STATUS_E_RESOURCES`), frames were dropped (`passthru_rawtx_failed`), the 768-deep queue then held
+~2.5 s of data in front of AWDL sync/action frames, the netdev queue stopped, `mosey_daemon` got EAGAIN
+on every send ("Transceiver task channel is full") and the peer dropped the link.
 
-## The two blockers
+v1.1.6 (`pas_ndi_rawtx3.py`) fixes that: on `E_RESOURCES` it waits 250–500 µs and retries (up to 40×)
+instead of dropping; action/probe frames go on a priority list that is drained first and never stops
+the netdev; the data queue is shallow (stop 96, wake 32).
 
-1. **Patched driver + Wi-Fi.** The S24 *control* driver (Wondertap off) connects Wi-Fi; every
-   PAS/Wondertap build leaves `wlan0` DOWN, and enabling Wi-Fi crashes/reboots. The build uses
-   `CONFIG_WLAN_FEATURE_11BE` + `_MLO` only as a shim for the S24 host code (the qca6490 profile is
-   11AX). Suspect: the MLO/11BE shim or the PAS adapter's probe-time vdev.
-2. **~~Mosey `start` payload~~ — solved.** `bul` = `int[] channels`, a bare `Binder` (death only),
-   `int = Integer.MAX_VALUE`, `byte[] bix`. `bix` is a small config protobuf (field 9 = channel
-   bandwidth), and the country code goes through `update(cc)`. `src/moseyctl` builds all of it; on the
-   stock driver the daemon decodes it and stops at `Could not find wiphy <wonder>`. With wonder loaded
-   it now gets as far as the driver's PAS bring-up (blocker 1b).
-3. **Firmware gate (the real blocker).** After `update US`, `start` runs `wlan_hdd_wondertap_init`;
-   the psoc idle restart succeeds, but the firmware resets (`MHI ... RDDM(4)`) on the **channel change
-   for the PAS/NDI vdev**. Skipping the dual-mac HW-mode change with no STA
-   (`src/qcacld-patch/wondertap_nosta.py`) does not help. The firmware advertises neither
-   `WMI_SERVICE_PASSTHRU_VDEV_CHAN_HOP_SCHEDULE_SUPPORT` (bit 496) nor
-   `WMI_SERVICE_PASSTHRU_VDEV_AMPDU_RA_SUPPORT` (506) — `FW 2.0.0.11.358.30` (WCN6850) predates Samsung's
-   Wondertap/PAS. No host patch can add a firmware capability. The error path also panics
-   (`ucfg_dp_destroy_intf`, `PANIC_ON_BUG`) → reboot.
+**Open question: why is v1.1.6 slower than v1.1.5?** Per-frame WMI TX caps the path at roughly
+120–300 frames/s, so 165–400 KB/s are all inside the noise of one cap. The candidates are the shallow
+queue (more stop/wake churn), the retry sleeps (5,279 × ≤0.5 ms ≈ 2.6 s, too small to explain it alone)
+and radio conditions. Nobody has A/B-tested them; try `S23_RAWTX_HIGH/LOW` at 256/96.
 
-## Mosey binder client
+### 3.3 Mac → S23
 
-```
-NDK=/opt/homebrew/share/android-commandlinetools/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android34-clang
-adb pull /system/lib64/libbinder_ndk.so /tmp/libbinder_ndk.so
-$NDK -O2 -o moseyctl src/moseyctl/moseyctl.c /tmp/libbinder_ndk.so
-adb push moseyctl /data/local/tmp/; adb shell su -c 'chmod 755 /data/local/tmp/moseyctl; /data/local/tmp/moseyctl version'
-```
+| File | Time | Rate | Notes |
+|---|---|---|---|
+| 19.6 KB | — | — | first verified receive |
+| 1 MB | 76 s | ~13 KB/s | through the module end to end |
+| 10 MB | 6–7 min | 24–33 KB/s | bridge de-dup dropped ~2/3 of captured frames as MAC retries |
 
-`version` is safe and returns 3. The client must associate an `AIBinder_Class` with the **exact**
-interface descriptor (`com.google.android.moseyservice.IMoseyService`) before `transact`; newer
-libbinder_ndk refuses a remote transaction otherwise. `app_process` is killed on this build, so the
-native client is the only route.
+## 4. Future work (for whoever has the time and hardware)
 
-```
-moseyctl version
-moseyctl update US                 # cache the country code (driver needs it at if_up)
-moseyctl start 6,44,149 4802 10    # channels, bix hex, hold seconds
-moseyctl run   US 6,44,149 4802 10 # update + start in one process
-python3 src/moseyctl/mkbix.py --bw 2 --hopping   # emit bix hex
-```
+Ordered by payoff per effort.
 
-The daemon logs (`logcat -s mosey_daemon`) show `Decoded StartMoseyConfig: ...` (the whole `bix`), then
-`Starting radio with channels [...]`; the driver logs (`dmesg`) show `[wondertap] Init failed: ...` when
-a cache is missing.
+### 4.1 Share from Gallery
 
-The app classes (for reference) are in the Mosey APK inside
-`out/mosey-airdrop-v1.0.3.zip` → `mosey/MoseyApp.apk`. Decompile with jadx; the Android client is
-`bmc`/`buk`, the parcelable `bul`, and the `start` writer is `dfm.aQ` (writes the leading `1`). The
-Pixel variant (`bme`/`cmt`) is 3-field and does not match this service.
+**Symptom.** With the pinned Mosey (vc 27391), videos shared from Gallery fail with a
+`SecurityException` opening the `content://media/…` URI. The old app doesn't request
+`READ_MEDIA_VIDEO`. Files shared from My Files or a file manager work; that path hands Mosey a URI
+with a grant.
 
-## Next steps, in order
+**Routes:**
+1. Grant at runtime: `appops set com.google.android.mosey READ_MEDIA_VIDEO allow` /
+   `READ_MEDIA_IMAGES`, or `pm grant` where the platform allows it for an undeclared permission (it
+   usually doesn't; appops is the likelier lever). Cheap; try first.
+2. Make the **newer** Mosey work instead of blocking it. The likely reason vc 60715 stalls is an
+   app/daemon mismatch: it expects a newer `mosey_server` / `libmosey_daemon_ffi.so` than the S24
+   build we ship. Pull the pair from a newer S24/S25 firmware on the same Android version and test
+   them together. That would also stop the fight with Play Store.
+3. Patch the old APK's manifest to declare the media permissions. This needs re-signing, which breaks
+   its platform/priv-app identity. Last resort.
 
-The Wondertap/PAS driver route is blocked by this phone's firmware (no PASSTHRU vdev services 496/506),
-so there is no short host-only fix left. Pick one:
+### 4.2 TX batching (A-MSDU): faster sends
 
-1. **Firmware swap** to a qca6490 `amss20.bin`/`phy_ucode20.elf` whose firmware has 496/506 (S24-class).
-   Nothing runtime-only; breaks the "no partition writes" rule; we do not have such a blob.
-2. **Native port into the stock driver's NAN/NDI datapath** (supported by this firmware), per
-   `porting-map.md` — weeks, and the phone's NAN/NDI path is already proven.
-3. **Stop at outbound** (S23 → Mac/iPhone works); document inbound as unsupported on this firmware.
+**Why.** Every frame costs one WMI command and one completion, so the send rate is capped. Packing
+up to 5 MSDUs per frame (OPAirDrop's approach, 1 ms collect window) should reach ~1 MB/s in theory.
 
-If a PAS-capable firmware is ever tried, first make failures non-fatal (build without `PANIC_ON_BUG`,
-fix `ucfg_dp_destroy_intf`) so a bad start returns instead of rebooting. The Mosey side is done:
-`src/moseyctl update/start` and `src/moseyctl/mkbix.py`.
+**State.** The code is in (`pas_ndi_amsdu_tx.py`, `s23_amsdu.h`, host test `s23_amsdu_test.c`) and is
+switchable live via `/sys/module/qca6490/parameters/passthru_amsdu_max`. v1.1.6 loads it as 1 (off).
 
-## Builds
+**Result.** Two clean failures, on the old Mosey and on the pinned Mosey (2026-11-24 20:55, a 198 KB
+photo). Both times the handshake works, a few dozen aggregates go out with 0 firmware TX failures,
+and then the Mac stops responding to data. The upload times out at 30 s. `mosey_daemon` shows no
+errors and the peer stays in the table. So the Mac's AWDL receive path is rejecting our aggregates.
 
-```
-# kapi driver (0 undefined), worktree pas-ndi
-cd "s23-work/wt/pas-ndi"
-docker run --rm --platform linux/amd64 -v s23kvol:/work \
-  -v ".../src":/clang:ro -v "$PWD":/repo:ro -v "$PWD/out":/out \
-  s23kbuild-amd64 bash /repo/build/build-qca6490-s24.sh
+**Debug plan:**
+* Capture on air with a second machine (macOS Wireless Diagnostics → Sniffer on ch 149/80 MHz, or a
+  Linux monitor card).
+* Compare our aggregates byte for byte with the Mac's own A-MSDUs (it sends them to the S23; the
+  bridge already parses them). Suspects:
+  * the A-MSDU-present bit (QoS control byte 0 bit 7);
+  * subframe DA/SA vs addr3;
+  * 4-byte padding on the last subframe;
+  * the total length;
+  * whether Apple only accepts A-MSDU inside a BlockAck agreement (no ADDBA exists on our path).
+* Alternative: batch at the WMI level (several mgmt frames per command) if the firmware supports it.
 
-# no-reg wonder, worktree s24-wondertap (uses src/wonder-patch from that worktree)
-cd "s23-work/wt/s24-wondertap"
-docker run --rm --platform linux/amd64 -v s23kvol:/work \
-  -v ".../src":/clang:ro -v "$PWD":/repo:ro -v "$PWD/out":/out \
-  s23kbuild-amd64 bash /repo/build/build-wonder-s24.sh
-```
+### 4.3 iPhone retest
 
-## Commits / docs
+iPhone sends worked once on v1.1.1 (~3 MB at ~450 KB/s). Every failure after that happened while
+Play Store's Mosey was installed, so the "iPhone is intermittent / AWDL schedule" theory in the log
+is **unproven**. Retest v1.1.6 with a large file. Known iPhone quirks:
+* discovery takes ~30–35 s;
+* the iPhone must be on Wi-Fi (with Wi-Fi off it isn't found over AWDL at all);
+* AirDrop must be set to Everyone.
 
-* Main: `7d45800` (binder client + findings), `b3fe49e` (bg-8 compat/tools/docs), `beb9d95`
-  (provider-polling test), `5686052`/`236ac0a` (wonder up + crash), plus the earlier inbound docs.
-* `s23-work/wt/pas-ndi` branch `inbound/pas-ndi`: `9e07854` / `9c4a532` (compat + docs).
-* `s23-work/wt/s24-wondertap` branch `inbound/s24-wondertap`: `3ac4730` (four artefacts,
-  verdict, build scripts).
-* Docs: `STATUS.md`, `RESEARCH-LOG.md`, `s24-wondertap.md`, `kernel-compat.md`, `pas-ndi.md`,
-  `monitor-wonder.md`, `mosey-app.md`.
+### 4.4 Bigger items
 
-## Do-nots
+* **Native RX (inbound speed).** Replace the monitor bridge with a real receive path, so the firmware
+  ACKs frames and stops the Mac's ~10× retries: a NAN_DATA target peer, RAW decap and ADDBA on the
+  NDI vdev (OPAirDrop M8/M9). Probes showed HW-ACKed frames never reach the host (no peer on the NDI
+  vdev), so there's no cheap hook. Estimated 1000+ lines in qcacld-3.0. Payoff: 15–35 KB/s →
+  hundreds.
+* **Driver unload hang.** After any PAS/NDI session, `rmmod qca6490` hangs (refcount −1), so turning
+  inbound off needs a reboot. Suspects: the self-peer and wakelock hunks in `pas_ndi_lifecycle.py`.
+* **Other firmware builds.** The inbound driver is built for one kernel (`…abS911U1UEU8GZIF`). Other
+  builds need a rebuild against their own symvers (see `AGENTS.md`); outbound works on any One UI 9
+  build with the matching SELinux contexts.
 
-* No partition writes, no `--force`, no sales-code changes.
-* Do not enable Wi-Fi with the patched driver.
-* Use the phone lock (`s23-work/PHONE.LOCK`) for any phone-side harness.
-* If the phone reboots/crashes, the stock driver is what boots; root may need the user.
+## 5. Operating notes (things that cost hours)
+
+* **Keep the S23 on 5 GHz Wi-Fi or none** during AirDrop. On 2.4 GHz, Mosey keeps the STA (DBS) and
+  `mon0` on 5745 receives 0 frames, so no Apple device is found.
+* **Location on, Quick Share visibility Everyone.** Without location, Mosey's country code is `00`
+  and it never starts the radio. Samsung reverts Everyone after 10 minutes.
+* **Quick Share may show "Waiting" at the end** of a large send while the Mac already has the file.
+  Check the receiver.
+* **DFRoot:** wait ~60 s after boot before LAUNCH ROOT; a failed launch needs a reboot before retrying.
+* **Only one watcher.** The old standalone modules (`mosey_airdrop`, `s23_airdrop_inbound`) must be
+  removed, or two watchers race on `mon0`.
+* **Root shell.** Plain `adb shell su -c` can be denied sysfs and `/data/app`; run scripts detached via
+  `setsid` in init's mount namespace and log to a file (see `AGENTS.md`).
+* **Useful counters:** `/sys/module/qca6490/parameters/passthru_rawtx_{sent,failed,retried,queued}`,
+  `passthru_amsdu_{aggregates,subframes}`, `/sys/class/net/mosey0/statistics/{tx,rx}_bytes`.
+* **Mac side:** `/usr/bin/log show --predicate 'process == "sharingd"'`. zsh shadows `log`. The Mac
+  needs a click on Accept for each transfer.
