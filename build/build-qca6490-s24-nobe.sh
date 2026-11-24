@@ -8,6 +8,7 @@
 #        RAWTX2=1 (default) pas_ndi_rawtx2.py: TX backpressure + unicast rate param   RXF=1 (default) pas_ndi_rxfilter.py: RX MAC filter
 #        RXPROBE=1 (default) pas_ndi_rxprobe.py: diagnostic counters/log for frames reaching the host with no peer
 #        MONKEEPSTA=1 (default) mon_keep_sta.py: adding an OTHER_BSS monitor no longer disconnects the STA (param mon_keep_sta)
+#        AMSDUTX=1 (default) pas_ndi_amsdu_tx.py: A-MSDU aggregation of unicast AWDL data in the raw TX worker (needs RAWTX=1 RAWTX2=1)
 #        LOG= KO= JOBS=
 set -u
 export PATH=/clang/bin:$PATH
@@ -15,7 +16,7 @@ SRC=/work/s24/vendor/qcom/opensource/wlan
 K=/work/s23/kernel_platform/msm-kernel; O=/work/out23v
 B=${B:-/work/b24n}; SEED=${SEED:-/work/b24k}
 LOG=${LOG:-bq24-nobe.log}; KO=${KO:-/out/qca6490-wt-nobe.ko}
-FWTYPE=${FWTYPE:-7}; NOBE=${NOBE:-1}; NOPANIC=${NOPANIC:-1}; NDILC=${NDILC:-1}; RAWTX=${RAWTX:-1}; RAWTX2=${RAWTX2:-1}; RXF=${RXF:-1}; RXPROBE=${RXPROBE:-1}; MONKEEPSTA=${MONKEEPSTA:-1}; JOBS=${JOBS:-$(nproc)}
+FWTYPE=${FWTYPE:-7}; NOBE=${NOBE:-1}; NOPANIC=${NOPANIC:-1}; NDILC=${NDILC:-1}; RAWTX=${RAWTX:-1}; RAWTX2=${RAWTX2:-1}; RXF=${RXF:-1}; RXPROBE=${RXPROBE:-1}; MONKEEPSTA=${MONKEEPSTA:-1}; AMSDUTX=${AMSDUTX:-1}; JOBS=${JOBS:-$(nproc)}
 SYMV=/work/symvers/s911
 mkdir -p /out
 [ -d $B/qcacld-3.0 ] || { echo "seeding $B from $SEED"; cp -a $SEED $B; }
@@ -33,6 +34,7 @@ if [ "$NOBE" = 1 ]; then MLO_CFG=""; python3 /main/src/qcacld-patch/wt_no11be.py
 [ "$RXF" = 1 ] && { python3 /main/src/qcacld-patch/pas_ndi_rxfilter.py $Q || exit 3; }
 [ "$RXPROBE" = 1 ] && { python3 /main/src/qcacld-patch/pas_ndi_rxprobe.py $Q || exit 3; }
 [ "$MONKEEPSTA" = 1 ] && { python3 /main/src/qcacld-patch/mon_keep_sta.py $Q || exit 3; }
+[ "$AMSDUTX" = 1 ] && { python3 /main/src/qcacld-patch/pas_ndi_amsdu_tx.py $Q || exit 3; }
 PANIC_CFG=""
 [ "$NOPANIC" = 1 ] && { python3 /main/src/qcacld-patch/nopanic.py $Q || exit 3; PANIC_CFG="PANIC_ON_BUG=n"; }
 KBUILD_EXTRA_SYMBOLS=""

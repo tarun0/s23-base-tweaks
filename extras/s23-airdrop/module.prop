@@ -1,6 +1,6 @@
 id=s23_airdrop
 name=S23 AirDrop
-version=v1.1.1
-versionCode=111
+version=v1.1.2
+versionCode=112
 author=Tarun
 description=AirDrop on a rooted Galaxy S23 base (SM-S911*). Two toggles in the module WebUI: share to Apple devices (outbound, on by default) and receive from Apple devices (inbound, experimental, off by default; one firmware build only). Reboot to apply.
