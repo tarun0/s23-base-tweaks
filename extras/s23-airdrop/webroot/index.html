@@ -22,6 +22,11 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0}
 <button id="save">Save</button>
 <p class="mut" id="msg">Takes effect after reboot (+ DFRoot).</p>
 </div>
+<div class="card"><b>Troubleshoot</b>
+<p class="mut">Not finding a device, or sends failing? Open Quick Share first (so a session is running), then tap Check &amp; fix. It repairs what it can without a reboot.</p>
+<button id="doc">Check &amp; fix</button> <button id="gms">Restart Play services</button>
+<p class="mut">Restart Play services if Quick Share finds no Apple device although the checks pass; it comes back by itself in seconds. Reopen Quick Share afterwards.</p>
+<pre id="dr"></pre></div>
 <div class="card"><b>Outbound</b><pre id="so">...</pre></div>
 <div class="card"><b>Inbound</b><pre id="si">...</pre></div>
 <script>
@@ -31,7 +36,7 @@ function sh(cmd) {
   return new Promise(res => {
     if (!window.ksu || typeof ksu.exec !== "function") { res({ out: "", err: "KernelSU bridge (window.ksu) not available" }); return; }
     const cb = "s23cb" + (n++);
-    const t = setTimeout(() => { delete window[cb]; res({ out: "", err: "timeout" }); }, 20000);
+    const t = setTimeout(() => { delete window[cb]; res({ out: "", err: "timeout" }); }, 60000);
     window[cb] = (e, o, er) => { clearTimeout(t); delete window[cb]; res({ out: o || "", err: er || "" }); };
     try { ksu.exec(cmd, "{}", cb); } catch (x) { clearTimeout(t); res({ out: "", err: String(x) }); }
   });
@@ -64,5 +69,17 @@ $("save").onclick = async () => {
   $("msg").textContent = r.out.trim() === "ok" ? "Saved. Takes effect after reboot (+ DFRoot)." : "Save failed: " + r.err;
   load();
 };
+async function doctor(arg) {
+  if ($("doc").disabled) return;
+  $("doc").disabled = $("gms").disabled = true;   // one run at a time
+  $("dr").textContent = "Checking...";
+  try {
+    const r = await sh(`sh /data/adb/modules/s23_airdrop/doctor.sh ${arg} 2>&1`);   // arg is one of two literals
+    $("dr").textContent = (r.out || "") + (r.err ? "\n" + r.err : "");
+  } finally { $("doc").disabled = $("gms").disabled = false; }
+  load();
+}
+$("doc").onclick = () => doctor("fix");
+$("gms").onclick = () => doctor("gms");
 load();
 </script></body></html>

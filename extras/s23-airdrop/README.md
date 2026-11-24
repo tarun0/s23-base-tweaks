@@ -14,7 +14,16 @@ One KernelSU module, two toggles. Replaces `mosey_airdrop` (outbound) and `s23_a
 
 No WebUI? Edit `/data/adb/s23_airdrop/config` as root (`OUTBOUND=1`, `INBOUND=0|1`, `MON_FREQ=5745`),
 and `rm -f /data/adb/s23_airdrop/inbound.attempt` when turning inbound on. The module's Action button
-prints status only.
+runs the troubleshooter (`doctor.sh fix`).
+
+## Troubleshooting
+The WebUI's **Check & fix** (or the Action button) runs `doctor.sh`. It checks, and repairs at runtime where
+it can: a Play Store update of Mosey (removed), Location off, the patched driver not loaded or an apply that
+failed this boot, TX batching left on (turned off), fragmented memory (compacted), a dead `mon0` monitor
+(rebuilt), 2.4 GHz Wi-Fi, and whether `mon0` is receiving during a Quick Share session. **Restart Play
+services** unsticks Nearby Share when Quick Share finds no Apple device although the checks pass.
+Manually: `su -c sh /data/adb/modules/s23_airdrop/doctor.sh [fix|gms]`. The watcher itself rebuilds a dead
+`mon0` up to 3 times per session.
 
 ## Inbound requirements and limits
 Location on; Quick Share set to Receive; about 15-35 KB/s; the router Wi-Fi drops while receiving;
@@ -32,5 +41,5 @@ Logs and markers: `/data/adb/s23_airdrop/` (`outbound.log`, `inbound.log`, `inbo
 ```
 MOSEY_SRC=<dir with MoseyApp.apk, mosey_server, libmosey_daemon_ffi.so, the Mosey XMLs, moseyrun> \
 INBOUND_KO_DIR=<dir with qca6490-inbound.ko and wonder.ko> \
-extras/s23-airdrop/build.sh      # -> out/s23-airdrop-v1.1.0.zip
+extras/s23-airdrop/build.sh      # -> out/s23-airdrop-<version>.zip
 ```

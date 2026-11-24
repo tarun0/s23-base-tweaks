@@ -8,7 +8,7 @@ log() { echo "$(cut -d' ' -f1 /proc/uptime) $*" >> $L; }
 MON_FREQ=5745; [ -f $S/config ] && . $S/config
 SVC=com.google.android.mosey/.ExternalSharingService
 PERMS="BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION ACCESS_MEDIA_LOCATION ACCESS_LOCAL_NETWORK READ_MEDIA_VISUAL_USER_SELECTED"
-i=0; last=
+i=0; last=; heal=0
 state() { [ "$last" = "$1" ] || { last=$1; log "$1"; }; }
 while true; do
   # Play Store silently updates Mosey into /data/app; that build (seen: 1.0.980159239) stalls every AWDL
@@ -22,18 +22,31 @@ while true; do
   has_mon=0; ip link show mon0 >/dev/null 2>&1 && has_mon=1
   # mon0 for every Mosey session (send to iPhones needs it too); the driver keeps the STA up
   # (qca6490 param mon_keep_sta=1), so the router link survives.
+  [ $has_wt = 0 ] && heal=0   # retries are per session
   if [ $has_wt = 1 ] && [ $has_mon = 0 ]; then
     phy=$(cat /sys/class/net/wlan0/phy80211/index 2>/dev/null)
     if [ -z "$phy" ]; then state "wondertap0 up but wlan0 phy missing"
     elif ! $T addmon "$phy" mon0 otherbss; then state "addmon failed"
     else
       ip link set mon0 up
-      echo "$MON_FREQ 0" > /sys/class/net/mon0/monitor_mode_channel || log "set channel $MON_FREQ failed"
-      echo mon0 > /sys/module/wonder/parameters/rxbridge || log "bridge attach failed"
-      state "session: mon0 up on $MON_FREQ, bridged"
+      if [ ! -e /sys/class/net/mon0/monitor_mode_channel ]; then
+        # the driver failed to allocate mon0's vdev (fragmented memory: "DP VDEV memory allocation failed");
+        # the netdev exists but receives nothing. Compact memory and let the next tick rebuild it.
+        if [ $heal -lt 3 ]; then
+          heal=$((heal+1))
+          ip link set mon0 down; $T del mon0
+          echo 1 > /proc/sys/vm/compact_memory 2>/dev/null
+          log "mon0 came up dead (driver allocation failed); compacted memory, retry $heal/3"
+        else state "mon0 dead after 3 retries: memory too fragmented, reboot"; fi   # left in place: no retry loop
+      else
+        heal=0
+        echo "$MON_FREQ 0" > /sys/class/net/mon0/monitor_mode_channel || log "set channel $MON_FREQ failed"
+        echo mon0 > /sys/module/wonder/parameters/rxbridge || log "bridge attach failed"
+        state "session: mon0 up on $MON_FREQ, bridged"
+      fi
     fi
   elif [ $has_wt = 0 ] && [ $has_mon = 1 ]; then
-    ip link set mon0 down; $T del mon0
+    ip link set mon0 down; $T del mon0; heal=0
     state "session ended: mon0 removed"
   fi
   i=$((i+1))

@@ -160,6 +160,12 @@ is **unproven**. Retest v1.1.6 with a large file. Known iPhone quirks:
 
 ## 5. Operating notes (things that cost hours)
 
+* **Built-in troubleshooter (v1.1.7):** WebUI *Check & fix* / the Action button run `doctor.sh`, which checks
+  each failure below and repairs the runtime ones. A dead `mon0` (seen 2026-11-25 after ~3 h uptime and a
+  double driver load: `dp_vdev_attach_wifi3: DP VDEV memory allocation failed`, no `monitor_mode_channel`,
+  0 frames) is now detected and rebuilt by the watcher after compacting memory. A stuck Play services Nearby
+  Share (Quick Share binds but never starts the provider) is fixed by *Restart Play services*.
+
 * **Keep the S23 on 5 GHz Wi-Fi or none** during AirDrop. On 2.4 GHz, Mosey keeps the STA (DBS) and
   `mon0` on 5745 receives 0 frames, so no Apple device is found.
 * **Location on, Quick Share visibility Everyone.** Without location, Mosey's country code is `00`

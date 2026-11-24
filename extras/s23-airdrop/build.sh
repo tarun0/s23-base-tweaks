@@ -14,7 +14,7 @@ for f in qca6490-inbound.ko wonder.ko; do [ -f "$KO/$f" ] || die "$KO/$f missing
 VER=$(sed -n 's/^version=//p' "$HERE/module.prop" | head -n 1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 S=$W/s23_airdrop; mkdir -p "$S/mosey" "$S/ko" "$S/webroot"
-cp "$HERE"/{module.prop,customize.sh,post-fs-data.sh,service.sh,action.sh,uninstall.sh,inbound-apply.sh,inbound-watch.sh,payload.sha256,nl80211tool,README.md} "$S/"
+cp "$HERE"/{module.prop,customize.sh,post-fs-data.sh,service.sh,action.sh,doctor.sh,uninstall.sh,inbound-apply.sh,inbound-watch.sh,payload.sha256,nl80211tool,README.md} "$S/"
 cp "$HERE/webroot/index.html" "$S/webroot/"
 for f in $MOSEY; do cp "$SRC/$f" "$S/mosey/"; done
 cp "$SRC/moseyrun" "$S/moseyrun"
@@ -23,7 +23,7 @@ cp "$KO/qca6490-inbound.ko" "$KO/wonder.ko" "$S/ko/"
 cmp -s "$HERE/nl80211tool" "$ROOT/tools/inbound/nl80211tool" || die "nl80211tool differs from tools/inbound/nl80211tool"
 find "$S" \( -name '._*' -o -name .DS_Store -o -name __MACOSX \) -prune -exec rm -rf {} +
 find "$S" -type d -exec chmod 755 {} +; find "$S" -type f -exec chmod 644 {} +
-for f in customize.sh post-fs-data.sh service.sh action.sh uninstall.sh inbound-apply.sh inbound-watch.sh nl80211tool moseyrun; do chmod 755 "$S/$f"; done
+for f in customize.sh post-fs-data.sh service.sh action.sh doctor.sh uninstall.sh inbound-apply.sh inbound-watch.sh nl80211tool moseyrun; do chmod 755 "$S/$f"; done
 mkdir -p "$ROOT/out"; Z=$ROOT/out/s23-airdrop-$VER.zip; rm -f "$Z"
 (cd "$S" && find . -exec touch -h -t 202601010000 {} + && find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort |
   COPYFILE_DISABLE=1 zip -q -X -9 -@ "$Z")

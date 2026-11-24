@@ -904,3 +904,16 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   A-MSDU frames. Batching stays off. Gallery photos are untested with batching off; Gallery videos
   still fail on the old Mosey (no READ_MEDIA_VIDEO).
 * Handoff with numbers and future-work routes: `docs/inbound/HANDOFF.md`.
+
+## 2026-11-25 00:45 — nobody discovered: stuck Nearby Share + dead mon0 (memory fragmentation)
+
+* Boot with a failed first apply (`insmod wonder failed`) and a second apply after the DFRoot soft reboot.
+  Quick Share bound GMS's ExternalClientBridge but GMS never started the external provider (no
+  `startDiscovery`, no `Bound to provider … mosey`); `am force-stop com.google.android.gms` fixed that.
+* Then mon0 came up dead: `dp_vdev_attach_wifi3: DP VDEV memory allocation failed` → `__hdd_mon_open:
+  Failed to start adapter`; the netdev existed without `monitor_mode_channel` and received 0 frames.
+  /proc/buddyinfo had no free blocks ≥ 64 KB. `compact_memory` + deleting mon0 (watcher recreates) fixed it.
+* An S23 → Mac send on that boot still stalled at UPLOAD (ASK accepted, 0 TX failures, first TCP connect to
+  the Mac timed out). Not explained; next step is a clean full reboot.
+* v1.1.7 adds `doctor.sh` (WebUI Check & fix / Action button / Restart Play services) and watcher self-heal
+  of a dead mon0. Reviewed by an independent devil's-advocate pass (3 rounds) before commit.
