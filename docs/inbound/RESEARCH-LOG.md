@@ -832,3 +832,15 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   That's the same stall as the batched Mac send, so the tx4 build is suspect even with batching off.
 * v1.1.4 ships the tx3 driver (`a9f1b79e…`, verified with iPhone and Mac in v1.1.1). The A-MSDU TX patch
   (`src/qcacld-patch/pas_ndi_amsdu_tx.py`, build flag `AMSDUTX`) stays in source, unused.
+
+## 2026-11-24 18:07 — correction: the send stall is not the A-MSDU build
+
+* v1.1.4 (tx3 driver, same as v1.1.1) fails the same way to the iPhone: ASK accepted, ~114 KB on
+  `mosey0`, then `UPLOAD request failed` (30 s socket timeout). RX bridging was healthy (mon0 up,
+  ~1.8k frames bridged, 236 KB received on mosey0), 0 TX failures reported by firmware.
+* So the earlier v1.1.2/v1.1.3 stalls were probably the same intermittent problem, not batching.
+  Earlier successes (iPhone ~3 MB, Mac 60 MB) show AWDL sends work only sometimes.
+* Leading suspect (untested): our frames ignore the peer's AWDL availability windows. Peers spend
+  slots off-channel (`New master ch seq` shows 🚫 and Ch6 slots), so bursts sent while the peer is away
+  are lost and TCP backs off until the 30 s upload timeout. Fixing that means syncing TX to the AWDL
+  schedule (TSF) in the driver.
