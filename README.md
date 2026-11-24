@@ -9,8 +9,8 @@ Runtime only: no flashing, and nothing is written to any partition. Every change
 load, a RAM overlay, a bind mount or a runtime setting, so **a reboot returns the phone to stock**.
 
 **This port is new.** Read [What is verified](#what-is-verified-and-what-is-not) before you start.
-AirDrop on an S911 has not been tested on hardware yet; the module checks your exact kernel before it
-touches Wi-Fi and refuses when the pieces don't fit. That is deliberate: a mismatched Wi-Fi driver is
+AirDrop works in both directions on an SM-S911U1 (inbound is experimental and slow). Everything that
+touches Wi-Fi checks your exact kernel first and refuses when the pieces don't fit. That is deliberate: a mismatched Wi-Fi driver is
 the one way this kind of tweak can leave you with a phone that reboots instead of one that boots.
 
 ## Tweaks
@@ -20,8 +20,11 @@ the one way this kind of tweak can leave you with a phone that reboots instead o
 * **AirDrop** with iPhones, iPads and Macs: Quick Share → *Share with Apple devices* · `airdrop`
   * **On the S23 base (qca6490) it is Mosey-only**: One UI 9 already has the Quick Share UI and the
     Mosey SELinux policy, so the only piece needed is Google's Mosey app installed as a system app.
-    No Wi-Fi driver or firmware is touched. Verified **S23 → Mac/iPhone**; inbound is not working yet
-    ([docs/mosey-only.md](docs/mosey-only.md)).
+    No Wi-Fi driver or firmware is touched. Verified **S23 → Mac/iPhone**.
+  * **Inbound (Mac/iPhone → S23)**, experimental: a patched `qca6490` driver plus a monitor-receive
+    bridge in `wonder.ko`; ~15–35 KB/s. Both directions ship as one module with two toggles,
+    [`extras/s23-airdrop`](extras/s23-airdrop/README.md); how inbound works is in
+    [docs/inbound/RESEARCH-LOG.md](docs/inbound/RESEARCH-LOG.md).
   * On kiwi_v2 phones (S23 Ultra-class) it adds the S24's Wi-Fi driver and firmware plus two Play
     services flags. The four kernel modules are checked against **your** kernel first (vermagic and
     every imported symbol CRC, read from your own stock modules).
@@ -148,22 +151,26 @@ yet: `adb shell su -c 'am force-stop com.google.android.gms'`, then open Quick S
 
 **On the S23 base (qca6490)** AirDrop is app-level and needs no driver swap:
 
-1. Install `out/mosey-airdrop-<version>.zip` (source and build script in `extras/mosey-only/`), then
+1. Install `out/s23-airdrop-<version>.zip` (source and build script in `extras/s23-airdrop/`; it
+   replaces the older `mosey_airdrop` and `s23_airdrop_inbound` modules — remove those first), then
    reboot. KernelSU mounts Mosey before PackageManager and starts its daemon.
 2. Keep **Share with Apple devices** on in Quick Share settings, and **Who can share with you** not
    "No one".
 3. Share → Quick Share → *Share with Apple devices*. Wi-Fi does not drop on this phone.
 
-**Inbound (Mac/iPhone → S23) does not work yet** — it needs the `wonder`/Wondertap radio. Details and
-the two remaining routes: [docs/mosey-only.md](docs/mosey-only.md).
+**Inbound (Mac/iPhone → S23), experimental:** tick *Receive from Apple devices* in the module's
+WebUI, reboot (+ DFRoot). Then keep **Location on** and open **Quick Share → Receive**; the Mac lists
+the phone. Expect ~15–35 KB/s, and the router Wi-Fi drops while a receive session is open (a monitor
+interface is used to hear the Mac). Details: [extras/s23-airdrop/README.md](extras/s23-airdrop/README.md).
 
 ### Why an S23 can do this at all
 
 > **On an S23 base (qca6490, PCI `17cb:1103`) this whole driver-swap description does not apply.**
 > AirDrop there is **Mosey-only**: One UI 9 already has the Quick Share UI and the Mosey SELinux
 > policy, and only Google's Mosey app needs installing as a system app. That is verified working for
-> S23 → Mac/iPhone. See [docs/mosey-only.md](docs/mosey-only.md) for what works, what does not
-> (inbound), and the standalone module in `extras/mosey-only/`.
+> S23 → Mac/iPhone. Inbound uses a different, experimental route (patched driver + monitor bridge);
+> see [docs/mosey-only.md](docs/mosey-only.md), [docs/inbound/](docs/inbound/) and the module in
+> `extras/s23-airdrop/`.
 
 Samsung's S24-and-newer phones do AirDrop through Google's **Mosey** stack: the phone speaks Apple's
 peer-to-peer Wi-Fi protocol (AWDL) itself, using a Qualcomm firmware feature called *Wondertap*. The
@@ -196,9 +203,11 @@ explains what it verifies and how to build S911-native modules instead.
 * **AirDrop S23 → Mac/iPhone** with the Mosey-only path: Quick Share lists the Apple device and a
   49.9 MB file was received by a Mac. The standalone KernelSU module survives a reboot (Mosey mounted
   in `post-fs-data`, daemon started by `service.sh`).
-* **Not working: Mac/iPhone → S23 (inbound).** It needs the `wonder`/Wondertap radio, which this
-  qca6490 phone lacks. The stock driver creates a monitor interface but it drops STA and cannot be
-  tuned to channel 149. See [docs/mosey-only.md](docs/mosey-only.md).
+* **Mac → S23 (inbound), experimental:** 19.6 KB, 1 MB and 10 MB files received byte-identical
+  (SHA-256 checked), through the module end to end (boot apply, monitor up/down per Quick Share
+  session, Wi-Fi back afterwards). ~15–35 KB/s: the phone receives through a monitor interface and
+  cannot MAC-ACK the Mac's frames on this firmware. Faster needs a native receive-path port (see
+  [docs/inbound/RESEARCH-LOG.md](docs/inbound/RESEARCH-LOG.md)).
 * `airdrop-check`, `probe` and the module page report the Mosey-only path as READY.
 
 Verified on the reference S23 Ultra (S918WVLU8GZIF) by the upstream project: AirDrop end to end,
