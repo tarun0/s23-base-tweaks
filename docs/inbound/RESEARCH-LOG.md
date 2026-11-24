@@ -878,3 +878,15 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   READ_MEDIA_VIDEO, so videos shared from Gallery fail with a SecurityException; share from My Files.
 * v1.1.5: service.sh (boot) and the inbound watcher (every 1 s) remove a Mosey update as soon as
   `/data/app/*/com.google.android.mosey-*` appears, then re-grant the permissions.
+
+## 2026-11-24 20:45 — v1.1.6 (rawtx3): 49.9 MB S23 → Mac verified
+
+- v1.1.5 died at ~11 MB on a 30 MB send: the mgmt_txrx descriptor pool ran dry
+  (`QDF_STATUS_E_RESOURCES`), frames were dropped, the 768-deep queue held AWDL action frames behind
+  bulk data, mosey_daemon got EAGAIN and the link dropped.
+- v1.1.6 driver (`src/qcacld-patch/pas_ndi_rawtx3.py`): retry on E_RESOURCES (250–500 µs, up to 40×),
+  a priority list for non-data frames drained first, data queue stop/wake 96/32.
+- Result: `morphe-manager-2.5.0.apk` (49,876,428 B) S23 → Mac via Quick Share (shared from My Files /
+  SEND intent, Mac on 5 GHz), sha256 `681a1c17…` matches. Driver: sent=41851, retried=170, failed=0.
+- Quick Share's UI showed "Waiting" near the end while the Mac had already finished; UI lag only.
+- Still open: Gallery shares (old Mosey can't read Gallery media URIs), iPhone retest, `amsdu_max>1`.
