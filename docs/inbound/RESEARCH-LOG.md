@@ -800,3 +800,14 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   module's still-running watcher fixed that. The merged module's customize.sh warns about this.
 * Next: driver param `mon_keep_sta` (skip that disconnect) so mon0 + STA coexist; then mon0 for both
   send and receive sessions.
+
+## 2026-11-24 19:20 — v1.1.1 on the phone: S23 → iPhone works; send speed bound by per-frame WMI TX
+
+* `mon_keep_sta=Y`: creating mon0 no longer disconnects the STA. Mosey itself still disconnects it when
+  the STA is on 5 GHz (`Disconnect Wi-Fi because STA and mosey are running on the same band`, no MCC);
+  with the STA on 2.4 GHz Mosey keeps it (DBS). Restored when the session ends.
+* **S23 → iPhone over AWDL works** (iPhones are only reachable over AWDL; ~450 KB/s peak, ~3 MB file).
+* S23 → Mac over AWDL ~185–280 KB/s. Raising `passthru_rawtx_ucast_rate` 0x18 → 0x327 (VHT MCS7 2SS)
+  changed nothing, 0 TX failures: the cap is one WMI mgmt-TX command + completion per frame
+  (~120–250 frames/s). Next lever: TX batching / A-MSDU (OPAirDrop: ≤5 MSDU, 1 ms collect window →
+  ~1 MB/s).
