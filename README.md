@@ -22,7 +22,10 @@ the one way this kind of tweak can leave you with a phone that reboots instead o
     Mosey SELinux policy, so the only piece needed is Google's Mosey app installed as a system app.
     No Wi-Fi driver or firmware is touched. Verified **S23 → Mac/iPhone**.
   * **Inbound (Mac/iPhone → S23)**, experimental: a patched `qca6490` driver plus a monitor-receive
-    bridge in `wonder.ko`; ~15–35 KB/s. Both directions ship as one module with two toggles,
+    bridge in `wonder.ko`; ~15–35 KB/s. With inbound on, sends go over AWDL at ~200–450 KB/s: reliable
+    to Macs, **intermittent to iPhones** (our radio is fixed on channel 149 and can't follow the
+    iPhone's AWDL schedule; uploads often time out). Macs on the same Wi-Fi are much faster over LAN.
+    Both directions ship as one module with two toggles,
     [`extras/s23-airdrop`](extras/s23-airdrop/README.md); how inbound works is in
     [docs/inbound/RESEARCH-LOG.md](docs/inbound/RESEARCH-LOG.md).
   * On kiwi_v2 phones (S23 Ultra-class) it adds the S24's Wi-Fi driver and firmware plus two Play
