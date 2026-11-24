@@ -776,3 +776,12 @@ counters 0, bridge sees only broadcast. The firmware drops frames to our MAC bef
 on the NDI vdev). No cheap host hook exists; faster RX needs the full native path (NAN_DATA target
 peer + RAW decap + ADDBA, OPAirDrop M8/M9, LI-DP port, 1000+ lines). Monitor path (filter OFF)
 stays the working configuration (~25–35 KB/s, verified up to 10 MB).
+
+## 2026-11-24 16:15 — module end-to-end verified
+
+`s23_airdrop_inbound` v0.1.1 on the phone: `inbound-apply.sh` swapped the driver and loaded wonder by
+itself (`ok: patched driver and wonder loaded`); opening Quick Share Receive → watcher `session: mon0 up
+on 5745, bridged`; Mac → S23 `s23-test-1M.bin` in 76 s, SHA-256 `00796ca2…6d3b` matches; leaving Quick
+Share → `session ended: mon0 removed`, STA back on the home 5 GHz Wi-Fi (5300 MHz, 526 Mbps rx). Pitfalls hit:
+an extra full reboot interrupted an apply and the boot-loop guard disabled the module (correct); the
+`mosey_airdrop` module had been toggled off (Mosey app not mounted → keep-alive "Not found").
