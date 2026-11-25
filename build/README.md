@@ -27,3 +27,35 @@ Relevant files:
 | `build-mhifix.sh`, `build-bwfix.sh` | the two cnss2/MHI fix-ups |
 | `cc16wrap.sh` | CFI function-type checker across the cnss2 boundary; **a mismatch panics the phone** |
 | `s23.config` | the reference phone's kernel config, kept for diffing |
+
+## Recreating the inbound (qca6490 + wonder) build environment
+
+The Docker VM used for the AirDrop-inbound driver was deleted on 2026-11-25 to free disk space (46 GB).
+Nothing that ships was lost: the built `qca6490-inbound.ko` and `wonder.ko` are inside every
+`out/s23-airdrop-<version>.zip`. To rebuild, start from the downloads (keep these outside the VM):
+
+| Input | Where it comes from |
+|---|---|
+| `SM-S911B_17_Opensource.zip` (S23 kernel + vendor tree) | opensource.samsung.com, ~641 MB |
+| `SM-S928B_17_Opensource.zip` (S24 wlan tree with Wondertap/PAS) | opensource.samsung.com, ~640 MB |
+| `clang-r450784e` (x86_64) | AOSP prebuilts (`clang_source_info.md` names the revision) |
+| the phone's own modules | `adb pull /vendor_dlkm/lib/modules` and `/system_dlkm/lib/modules` |
+
+1. VM (Apple silicon; Rosetta runs the x86_64 clang):
+   `colima start --cpu 10 --memory 24 --disk 80 --vm-type=vz --vz-rosetta --mount-type=virtiofs`
+2. Image `s23kbuild-amd64` (docker 29 without buildx ignores `--platform` on `docker build`, so make
+   it by hand): `docker run -d --platform linux/amd64 --name k debian:bookworm-slim sleep infinity`,
+   `docker exec k sh -c 'apt-get update && apt-get install -y make bc bison flex libssl-dev libelf-dev
+   python3 cpio kmod rsync xz-utils git file ca-certificates perl gcc g++ libc6-dev dwarves'`,
+   `docker commit k s23kbuild-amd64`.
+3. Volume `s23kvol` mounted at `/work`:
+   - `/work/s23`: unpack `Kernel.tar.gz` from the S911B zip (unpacking on the host is much faster
+     than in the emulated container; bind-mount it there instead if you like).
+   - `/work/s24`: unpack the S928B zip's kernel tarball (needs `vendor/qcom/opensource/wlan`).
+   - `/work/out23v`: `build/prep-vendor-tree-s911.sh` (vendor config + `modules_prepare`).
+   - `/work/symvers/s911`: `tools/inbound/symvers-refresh.sh <pulled modules>` then copy both files in.
+   - `/work/b24k`: first build, `B=/work/b24k bash build/build-qca6490-s24.sh` (see
+     `docs/inbound/kernel-compat.md`); later trees are seeded from it.
+4. Driver: `build/build-qca6490-s24-nobe.sh` (defaults = what v1.1.6+ ships), mounting the pas-ndi
+   track as `/repo`, this repo as `/main`, clang as `/clang` and an output dir as `/out`.
+   `wonder.ko`: `build/build-wonder-s24.sh`. Check on the phone before shipping (insmod, `dmesg`).
