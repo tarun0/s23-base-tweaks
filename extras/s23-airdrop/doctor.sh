@@ -65,10 +65,10 @@ else
   fi
 
   f=$(bigfree)
-  if [ "${f:-0}" -lt 4 ]; then
+  if [ "${f:-0}" -lt 8 ]; then
     if [ $FIX = 1 ]; then compact; f2=$(bigfree); fixed "compacted memory: large free blocks $f -> $f2"
-      [ "${f2:-0}" -lt 4 ] && warn "memory still fragmented; if mon0 fails, reboot"
-    else warn "memory is fragmented ($f free blocks >= 64 KB); the driver may fail to create mon0. Run Check & fix"; fi
+      [ "${f2:-0}" -lt 8 ] && warn "memory still fragmented; if mon0 fails, reboot"
+    else warn "memory is fragmented ($f free blocks >= 64 KB); the driver may fail to start the hotspot, Wi-Fi or mon0. Run Check & fix"; fi
   else ok "memory: $f free blocks >= 64 KB"; fi
 
   freq=$(cmd wifi status 2>/dev/null | grep -o 'Frequency: [0-9]*' | grep -o '[0-9]*' | head -n 1)

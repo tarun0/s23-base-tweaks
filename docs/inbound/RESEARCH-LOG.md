@@ -917,3 +917,13 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   the Mac timed out). Not explained; next step is a clean full reboot.
 * v1.1.7 adds `doctor.sh` (WebUI Check & fix / Action button / Restart Play services) and watcher self-heal
   of a dead mon0. Reviewed by an independent devil's-advocate pass (3 rounds) before commit.
+
+## 2026-11-25 10:10 — hotspot fails with the patched driver: order-4 allocation (fragmentation)
+
+* Hotspot → WIFI_AP_STATE_FAILED (14). Not the AirDrop gate (`isAirdropInterfaceActive:false`); the Wi-Fi
+  HAL failed `Could not set interface flags for wlan0 (Invalid argument)`; kernel: `page allocation
+  failure: order:4` in `__qdf_mem_malloc ← dp_vdev_attach_wifi3 ← hdd_vdev_create ← __hdd_open`.
+  buddyinfo had 0 free blocks ≥ 64 KB at ~8.6 h uptime. `compact_memory` → 53 blocks → hotspot worked
+  (user confirmed). Same mechanism as the dead mon0 of 00:45.
+* v1.1.8: `compaction_proactiveness` 0 → 20 at apply; watcher compacts below 8 blocks (≤ every 5 min,
+  every 1 min at 0). Reviewed by the devil's-advocate pass (2 rounds).

@@ -23,7 +23,9 @@ failed this boot, TX batching left on (turned off), fragmented memory (compacted
 (rebuilt), 2.4 GHz Wi-Fi, and whether `mon0` is receiving during a Quick Share session. **Restart Play
 services** unsticks Nearby Share when Quick Share finds no Apple device although the checks pass.
 Manually: `su -c sh /data/adb/modules/s23_airdrop/doctor.sh [fix|gms]`. The watcher itself rebuilds a dead
-`mon0` up to 3 times per session.
+`mon0` up to 3 times per session, turns on the kernel's proactive compaction, and compacts memory (at most every 5 min) when fewer
+than 8 free blocks of 64 KB are left: the patched driver needs one for every new interface, so without it the **hotspot** (and
+turning Wi-Fi on) can fail after hours of uptime.
 
 ## Inbound requirements and limits
 Location on; Quick Share set to Receive; about 15-35 KB/s; the router Wi-Fi drops while receiving;

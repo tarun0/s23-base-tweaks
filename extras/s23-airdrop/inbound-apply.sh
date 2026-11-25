@@ -48,4 +48,7 @@ fi
 [ -d /sys/module/wonder ] || insmod $MODDIR/ko/wonder.ko || fail "insmod wonder failed"
 rm -f $S/inbound.attempt; touch $S/inbound.ok
 log "ok: patched driver and wonder loaded"
+# Samsung ships proactive compaction off (0); the patched driver needs 64 KB contiguous blocks for new
+# interfaces (hotspot, Wi-Fi on, mon0), so let the kernel keep some free. Runtime only; reset at reboot.
+[ -w /proc/sys/vm/compaction_proactiveness ] && echo 20 > /proc/sys/vm/compaction_proactiveness
 exec sh $MODDIR/inbound-watch.sh

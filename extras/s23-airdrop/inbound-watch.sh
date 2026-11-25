@@ -8,7 +8,9 @@ log() { echo "$(cut -d' ' -f1 /proc/uptime) $*" >> $L; }
 MON_FREQ=5745; [ -f $S/config ] && . $S/config
 SVC=com.google.android.mosey/.ExternalSharingService
 PERMS="BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION ACCESS_MEDIA_LOCATION ACCESS_LOCAL_NETWORK READ_MEDIA_VISUAL_USER_SELECTED"
-i=0; last=; heal=0
+i=0; last=; heal=0; lastc=0; frag=0
+# free blocks of 64 KB or larger (buddy order >= 4)
+bigfree() { awk '/zone +Normal/ {s=0; for (k=9; k<=NF; k++) s+=$k; print s; exit}' /proc/buddyinfo; }
 state() { [ "$last" = "$1" ] || { last=$1; log "$1"; }; }
 while true; do
   # Play Store silently updates Mosey into /data/app; that build (seen: 1.0.980159239) stalls every AWDL
@@ -51,6 +53,24 @@ while true; do
   fi
   i=$((i+1))
   if [ $((i % 20)) = 0 ]; then
+    # The patched driver needs a 64 KB contiguous block (buddy order 4) for every new interface (hotspot,
+    # Wi-Fi on, mon0). After hours of uptime none is left and those fail ("page allocation failure:
+    # order:4" in dp_vdev_attach_wifi3). Compact while fewer than 8 are free: at most every 5 min,
+    # or every minute while none is left (a full pass costs ~0.1-1 s CPU). The kernel's own proactive compaction (set in
+    # inbound-apply.sh) does most of the work.
+    big=$(bigfree)
+    now=$(cut -d. -f1 /proc/uptime)
+    [ "${big:-0}" -ge 8 ] && frag=0   # recovered on its own
+    if [ "${big:-8}" -lt 8 ] && [ $((now - lastc)) -ge $([ "$big" = 0 ] && echo 60 || echo 300) ]; then
+      lastc=$now
+      echo 1 > /proc/sys/vm/compact_memory 2>/dev/null
+      big2=$(bigfree)
+      # log only on the change to "still fragmented", not on every pass
+      if [ "${big2:-0}" -lt 8 ]; then
+        [ $frag = 0 ] && log "memory still fragmented after compaction ($big -> $big2 free 64 KB blocks); hotspot/Wi-Fi start may fail"
+        frag=1
+      else frag=0; fi
+    fi
     if [ ! -d /system_ext/priv-app/MoseyApp ]; then
       state "Mosey app not mounted (outbound disabled?)"
     elif ! dumpsys activity services com.google.android.mosey 2>/dev/null | grep -q 'startRequested=true'; then
