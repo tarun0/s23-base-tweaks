@@ -1,4 +1,4 @@
-# S23 AirDrop (inbound): boot-time driver swap (mirrors tools/inbound/test-qca-driver.sh), then the watcher.
+# S23 AirDrop (inbound): boot-time driver swap, then the watcher.
 # Runs detached in init's mount namespace.
 unset ASH_STANDALONE
 export PATH=/system/bin:/system/xbin:/vendor/bin:$PATH

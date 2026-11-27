@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* A-MSDU layout helpers for the PAS/NDI raw TX bridge (pas_ndi_amsdu_tx.py). No kernel deps; host-testable
- * with s23_amsdu_test.c.
+ *.
  *
  * Input frames are complete 802.11 QoS data frames, no DS (FC 0x0088), 26-byte header, body = LLC/SNAP + payload.
  * Output = header of the FIRST frame (QoS control byte 0 bit 7 "A-MSDU present" set, FC Order bit clear) followed by

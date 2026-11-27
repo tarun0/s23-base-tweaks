@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * A-MSDU splitter for the rxbridge. Pure C on byte buffers (needs only u8 and size_t) so it
- * builds in the kernel and in wonder_amsdu_test.c. Frame = radiotap(rtlen) + 802.11 [+ FCS].
+ * builds in the kernel. Frame = radiotap(rtlen) + 802.11 [+ FCS].
  */
 typedef void (*amsdu_emit_t)(void *ctx, const u8 *hdr, size_t hlen, const u8 *pl, size_t pllen,
 			     int llcfix);

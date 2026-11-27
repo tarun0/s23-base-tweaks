@@ -7,7 +7,7 @@ addr1/addr2/addr3/TID/QoS-byte-1 (and vdev) into ONE A-MSDU MPDU (OPAirDrop stag
   one 802.11 QoS header from the first frame (QoS control byte0 bit7 'A-MSDU present' set, FC Order bit clear),
   then per frame DA(addr1) SA(addr2) Length(BE16) body(LLC/SNAP + payload), padded to 4 bytes except the last.
 Only the head run of the queue is taken (strict FIFO: a non-aggregatable frame ends the run and is sent next,
-unreordered). Layout code lives in s23_amsdu.h (copied next to wma_data.c; host test: s23_amsdu_test.c).
+unreordered). Layout code lives in s23_amsdu.h (copied next to wma_data.c).
   passthru_amsdu_max      uint, default 5, 0644: max subframes per aggregate (1 disables), hard cap 16, total <= 7935 B
   passthru_amsdu_wait_us  uint, default 1000, 0644: if fewer than max were queued, sleep this long once and gather again
   passthru_amsdu_aggregates / passthru_amsdu_subframes: ro counters (aggregates sent, frames merged into them)
