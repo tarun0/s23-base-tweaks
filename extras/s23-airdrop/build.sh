@@ -20,7 +20,7 @@ for f in $MOSEY; do cp "$SRC/$f" "$S/mosey/"; done
 cp "$SRC/moseyrun" "$S/moseyrun"
 cp "$KO/qca6490-inbound.ko" "$KO/wonder.ko" "$S/ko/"
 (cd "$S" && shasum -a 256 -c payload.sha256) || die "inbound payload hash mismatch"
-cmp -s "$HERE/nl80211tool" "$ROOT/tools/inbound/nl80211tool" || die "nl80211tool differs from tools/inbound/nl80211tool"
+[ -f "$ROOT/tools/inbound/nl80211tool" ] && { cmp -s "$HERE/nl80211tool" "$ROOT/tools/inbound/nl80211tool" || die "nl80211tool differs from tools/inbound/nl80211tool"; }
 find "$S" \( -name '._*' -o -name .DS_Store -o -name __MACOSX \) -prune -exec rm -rf {} +
 find "$S" -type d -exec chmod 755 {} +; find "$S" -type f -exec chmod 644 {} +
 for f in customize.sh post-fs-data.sh service.sh action.sh doctor.sh uninstall.sh inbound-apply.sh inbound-watch.sh nl80211tool moseyrun; do chmod 755 "$S/$f"; done

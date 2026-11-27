@@ -1,14 +1,11 @@
 # Inbound AirDrop — status dashboard
 
-**Updated 2026-11-24 16:15 — Mac/iPhone → S23 WORKS** via `extras/airdrop-inbound` (KernelSU module
-`s23_airdrop_inbound` v0.1.1, needs `mosey_airdrop`). Verified through the module on the phone: boot apply
-(patched qca6490 + wonder), mon0 created/removed with each Quick Share session, Mosey kept alive, 1 MB file
-received in 76 s with matching SHA-256, Wi-Fi back on 5 GHz after the session. Earlier manual runs: 19.6 KB,
-1 MB, 10 MB all byte-identical. Speed ~13–35 KB/s (monitor RX, no MAC ACK; native RX would need a
-1000+-line port — see RESEARCH-LOG 14:50). Requirements: Location on, Quick Share Receive open.
-Next: merge outbound + inbound into one module with two toggles; storage cleanup (SESSION-LOG-opus.md).
-
-Updated 2026-11-24 07:55. Plan: `~/.commandcode/plans/inbound-airdrop-s23.md`.
+> **Superseded.** The current status is in [`HANDOFF.md`](HANDOFF.md) (latest entry 2026-11-25, v1.1.8).
+> This page is kept as the 2026-11-24 snapshot of the separate `extras/airdrop-inbound` module (v0.1.1),
+> which is replaced by `extras/s23-airdrop`.
+>
+> Snapshot, 2026-11-24 16:15: Mac → S23 received through `extras/airdrop-inbound`: 1 MB in 76 s with matching
+> SHA-256. Speed about 13–35 KB/s (monitor RX, no MAC ACK). Requirements: Location on, Quick Share Receive open.
 
 ## Working
 

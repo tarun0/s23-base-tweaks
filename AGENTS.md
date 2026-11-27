@@ -19,10 +19,11 @@ mind whenever a path or a firmware name looks S918-flavoured.
 | Wi-Fi chip / driver | Qualcomm **qca6490** (WCN6855 family), PCI `17cb:1103`; stock module `qca_cld3_qca6490.ko`. **Not** kiwi/WCN7850 |
 | AirDrop path on this phone | **Mosey-only**: install Google's Mosey app as a system app; no Wi-Fi driver or firmware swap |
 
-> **AirDrop status on this port (verified 2026-11-24):** **S23 → Mac/iPhone works** with the Mosey-only
-> path (49.9 MB sent and received by a Mac). **Mac/iPhone → S23 does not work yet**: inbound needs the
-> `wonder`/Wondertap radio, which this qca6490 phone does not have. Full detail:
-> [`docs/mosey-only.md`](docs/mosey-only.md).
+> **AirDrop status on this port (latest: 2026-11-25, v1.1.8):** **S23 → Mac works** (49.9 MB verified,
+> about 165 KB/s). **Mac → S23 works but is slow** (about 13–35 KB/s) through the monitor-receive bridge in
+> `extras/s23-airdrop`. **S23 → iPhone** worked once and is not retested; **iPhone → S23 is not verified.**
+> Current state and open work: [`docs/inbound/HANDOFF.md`](docs/inbound/HANDOFF.md). Outbound-only
+> background: [`docs/mosey-only.md`](docs/mosey-only.md).
 >
 > **The kernel-module sections below do not apply to this phone.** They describe the driver-swap path
 > for phones whose stock Wi-Fi driver is `kiwi_v2` (S23 Ultra-class). `tweaks.sh` sets
