@@ -28,6 +28,10 @@ SM-S911U1)**, with **AirDrop as the headline**. It is a port of the S23 Ultra tw
 
 Not available on this port: Adaptive color tone and the carrier tweaks (no patched S911 files bundled).
 
+> **Educational project.** Published for education and research, provided as is, with no warranty.
+> Samsung, Google, Qualcomm, Apple and other names and marks belong to their owners; this project claims
+> no ownership of them. See [Legal](#legal).
+
 Runtime only: no flashing, and nothing is written to any partition. Every change is a kernel module
 load, a RAM overlay, a bind mount or a runtime setting, so **a reboot returns the phone to stock**.
 
@@ -288,3 +292,12 @@ The scripts and `src/` are GPL-2.0 (see `LICENSE`); the kernel modules have to b
 contains files from Galaxy S24 firmware and Google's Mosey app; those belong to their owners and are
 used only so an S23 can use a feature its hardware supports. This project is not affiliated with
 Samsung, Google, Qualcomm or Apple. AirDrop is a trademark of Apple Inc.
+
+**Educational purpose.** This project is published for education and research: to document how the
+S23's Wi-Fi, AirDrop and Quick Share stack works and how it was ported. It is provided as is, with no
+warranty. Use it at your own risk, on hardware you own, and only where it is legal to do so.
+
+**No ownership claimed.** We do not claim ownership of Samsung, Google, Qualcomm, Apple or any other
+third party's software, firmware, firmware-derived files, names, logos or trademarks. All copyrights,
+trademarks and other intellectual property belong to their respective owners. Names are used only to
+describe compatibility.
