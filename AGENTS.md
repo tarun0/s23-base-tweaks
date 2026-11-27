@@ -236,7 +236,7 @@ Neither tweak ever touches the sales code.
 
 ## Pushing to the fork (read before any `git push`)
 
-- The fork is `tarun0/s23-ultra-tweaks` (remote name `fork`). Its `main` is **upstream's** branch. Never
+- The fork is `tarun0/s23-base-tweaks` (remote name `fork`). Its `main` is **upstream's** branch. Never
   push to it from this repo.
 - Always push with an explicit destination: `git push fork main:s23-base-tweaks`.
   A plain `git push fork main` would overwrite the fork's `main`.
