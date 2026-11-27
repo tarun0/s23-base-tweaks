@@ -234,6 +234,15 @@ Neither tweak ever touches the sales code.
 - If you publish it, add a KernelSU `updateJson` to `module/module.prop` pointing at your own
   `update.json`; this checkout deliberately has none.
 
+## Pushing to the fork (read before any `git push`)
+
+- The fork is `tarun0/s23-ultra-tweaks` (remote name `fork`). Its `main` is **upstream's** branch. Never
+  push to it from this repo.
+- Always push with an explicit destination: `git push fork main:s23-base-tweaks`.
+  A plain `git push fork main` would overwrite the fork's `main`.
+- Tags follow the same rule: `git push fork <tag>`, never `--tags` (it can push tags you did not mean).
+- Check first with `git ls-remote fork`. Do not force-push (`--force`) without the user's say-so.
+
 ## Known dead ends (don't retry)
 
 - **Wi-Fi 7 hotspot:** the S23's `hostapd` has no 802.11be code. The S24's logs

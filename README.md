@@ -5,7 +5,8 @@
 > S23 Ultra tweak set, and keeps its licence. The S23 base port (Qualcomm qca6490 Wi-Fi, Mosey-only AirDrop,
 > and the inbound driver work) has diverged too far from upstream to send a pull request, so it lives in
 > its own directory. The preferred route is a fork of the upstream repository that carries this work as a
-> branch, with no PR. That fork is not created yet.
+> branch, with no PR. That fork is [tarun0/s23-ultra-tweaks](https://github.com/tarun0/s23-ultra-tweaks),
+> and this work is on its branch `s23-base-tweaks`. The fork's `main` is upstream's and is left unchanged.
 >
 > **Models used in development:** DeepSeek 4.1 Flash, Claude Opus, Claude Sonnet, Claude Haiku, and Qwen
 > (the local model). Commit messages record the co-author model where one wrote the commit.
