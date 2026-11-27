@@ -11,22 +11,20 @@
 > **Models used in development:** DeepSeek 4.1 Flash, Claude Opus, Claude Sonnet, Claude Haiku, and Qwen
 > (the local model). Commit messages record the co-author model where one wrote the commit.
 
-S24-and-newer features on a rooted **Galaxy S23 (base model, SM-S911\*, written for the US unlocked
-SM-S911U1)**, with **AirDrop as the headline**. It is a port of the S23 Ultra tweaks to the S23.
+AirDrop for a rooted **Galaxy S23 (base model, SM-S911\*, written for the US unlocked SM-S911U1)**.
+**AirDrop is the only feature this port has tested and shipped.** The other tweaks in this README come
+from the upstream S23 Ultra project and are carried over untested; see [Upstream tweaks](#upstream-tweaks-not-tested-or-shipped-on-this-port).
 
 ## Features at a glance
 
 * **AirDrop, S23 → Mac/iPhone:** Mosey-only path (Quick Share hands Apple devices to Google's Mosey app). Verified to a Mac, 49.9 MB.
 * **AirDrop, Mac → S23 (inbound):** experimental monitor-receive bridge, about 13–35 KB/s. Details in [docs/inbound/HANDOFF.md](docs/inbound/HANDOFF.md).
 * **Built-in troubleshooter:** `doctor.sh`, WebUI *Check & fix*, *Restart Play services*, and self-heal for a dead receive monitor.
-* **Hotspot and Wi-Fi start mitigation** (v1.1.8): keeps memory blocks free so the hotspot starts after long uptime.
+* **Hotspot and Wi-Fi start mitigation** (v1.1.8): keeps memory blocks free so the hotspot starts after long uptime with the AirDrop driver.
 * **Safety:** auto-apply is off by default, failed AirDrop applies pause themselves, and two bad boots turn auto-apply off.
-* **Camera:** log video, Director's view, HDR processing and 2023 HDR (see Tweaks), 10-bit front-camera video.
-* **Display and graphics:** Always On Display wallpaper, Vulkan rendering.
-* **Galaxy AI and Samsung apps, battery, features:** toggles listed under Tweaks.
-* **Wi-Fi 7 (MLO) and the 6 GHz hotspot:** the hotspot works; Wi-Fi 7 needs the S24 driver and is not available on this phone's qca6490.
 
-Not available on this port: Adaptive color tone and the carrier tweaks (no patched S911 files bundled).
+Not tested on this phone and not in the release: every other tweak (camera, display, Galaxy AI, battery,
+Wi-Fi 7, 6 GHz hotspot, carrier and colour tone). See below.
 
 > **Educational project.** Published for education and research, provided as is, with no warranty.
 > Samsung, Google, Qualcomm, Apple and other names and marks belong to their owners; this project claims
@@ -40,7 +38,11 @@ AirDrop works in both directions on an SM-S911U1 (inbound is experimental and sl
 touches Wi-Fi checks your exact kernel first and refuses when the pieces don't fit. That is deliberate: a mismatched Wi-Fi driver is
 the one way this kind of tweak can leave you with a phone that reboots instead of one that boots.
 
-## Tweaks
+## Upstream tweaks (not tested or shipped on this port)
+
+Everything below except AirDrop is inherited from [dtechterminal/s23-ultra-tweaks](https://github.com/dtechterminal/s23-ultra-tweaks)
+and is still in `device/tweaks.sh`. It was **not run on the SM-S911U1**, is **not in the v1.1.8 release**,
+and may not work on the S23 base. The upstream project verified these on an S23 Ultra, not on this phone.
 
 ### Connectivity
 
