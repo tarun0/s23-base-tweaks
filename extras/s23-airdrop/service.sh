@@ -70,6 +70,9 @@ outbound() {
 # ---- inbound: guards, then inbound-apply.sh detached
 [ "$INBOUND" = 1 ] || exit 0
 if [ "$OUTBOUND" != 1 ]; then log "inbound: needs OUTBOUND=1; skipping inbound"; exit 0; fi
+# kernel-log recorder for Wi-Fi firmware crashes (wifi-rescue.sh); once per boot
+mkdir /dev/s23_airdrop_kmsg.lock 2>/dev/null &&
+  nsenter -t 1 -m -- setsid sh $MODDIR/wifi-rescue.sh record </dev/null >/dev/null 2>&1 &
 L=$D/inbound.log
 # KernelSU/DFRoot can run service.sh twice per boot; one start per boot, lock kept for the boot.
 mkdir /dev/s23_airdrop_inbound.lock 2>/dev/null || exit 0

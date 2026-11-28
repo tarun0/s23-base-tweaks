@@ -8,9 +8,10 @@ log() { echo "$(cut -d' ' -f1 /proc/uptime) $*" >> $L; }
 MON_FREQ=5745; [ -f $S/config ] && . $S/config
 SVC=com.google.android.mosey/.ExternalSharingService
 PERMS="BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION ACCESS_MEDIA_LOCATION ACCESS_LOCAL_NETWORK READ_MEDIA_VISUAL_USER_SELECTED"
-i=0; last=; heal=0; lastc=0; frag=0
-# free blocks of 64 KB or larger (buddy order >= 4)
-bigfree() { awk '/zone +Normal/ {s=0; for (k=9; k<=NF; k++) s+=$k; print s; exit}' /proc/buddyinfo; }
+i=0; last=; heal=0; lastc=0; lastd=-600; dint=600; frag=0
+# free blocks of 64 KB or larger (buddy order >= 4) that the driver can use: CMA is reserved for camera/display
+# buffers and holds most large free blocks on this phone, so /proc/buddyinfo (which includes it) overstates
+bigfree() { awk '/zone +Normal, type +(Unmovable|Movable|Reclaimable) / {n++; for (k=11; k<=NF; k++) s+=$k} END {if (n) print s+0}' /proc/pagetypeinfo 2>/dev/null; }
 state() { [ "$last" = "$1" ] || { last=$1; log "$1"; }; }
 while true; do
   # Play Store silently updates Mosey into /data/app; that build (seen: 1.0.980159239) stalls every AWDL
@@ -60,11 +61,21 @@ while true; do
     # inbound-apply.sh) does most of the work.
     big=$(bigfree)
     now=$(cut -d. -f1 /proc/uptime)
-    [ "${big:-0}" -ge 8 ] && frag=0   # recovered on its own
+    [ "${big:-0}" -ge 8 ] && { frag=0; dint=600; }   # recovered on its own
     if [ "${big:-8}" -lt 8 ] && [ $((now - lastc)) -ge $([ "$big" = 0 ] && echo 60 || echo 300) ]; then
       lastc=$now
       echo 1 > /proc/sys/vm/compact_memory 2>/dev/null
       big2=$(bigfree)
+      # Compaction can't make free blocks when almost nothing is free (seen 2026-11-28: 230 MB free, swap full,
+      # 0 -> 0 all day). Dropping the clean caches (3: also dentries/inodes, which sit in unmovable blocks)
+      # gave 0 -> 1764 and the hotspot started. Re-reading files costs: every 10 min at most, doubling up to
+      # 1 h while a drop doesn't help; never during a session (sync could stall the receive and mon0).
+      if [ "${big2:-0}" -lt 8 ] && [ $has_mon = 0 ] && [ $((now - lastd)) -ge $dint ]; then
+        lastd=$now; sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+        echo 1 > /proc/sys/vm/compact_memory 2>/dev/null; big2=$(bigfree)
+        log "dropped file cache: free 64 KB blocks $big -> $big2"
+        [ "${big2:-0}" -lt 8 ] && { dint=$((dint * 2)); [ $dint -gt 3600 ] && dint=3600; }
+      fi
       # log only on the change to "still fragmented", not on every pass
       if [ "${big2:-0}" -lt 8 ]; then
         [ $frag = 0 ] && log "memory still fragmented after compaction ($big -> $big2 free 64 KB blocks); hotspot/Wi-Fi start may fail"

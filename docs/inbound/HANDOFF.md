@@ -160,8 +160,28 @@ is **unproven**. Retest v1.1.6 with a large file. Known iPhone quirks:
   NDI vdev (OPAirDrop M8/M9). Probes showed HW-ACKed frames never reach the host (no peer on the NDI
   vdev), so there's no cheap hook. Estimated 1000+ lines in qcacld-3.0. Payoff: 15–35 KB/s →
   hundreds.
-* **Driver unload hang.** After any PAS/NDI session, `rmmod qca6490` hangs (refcount −1), so turning
-  inbound off needs a reboot. Suspects: the self-peer and wakelock hunks in `pas_ndi_lifecycle.py`.
+* **Wi-Fi/hotspot dead after a firmware crash (v1.1.9 repairs it, no reboot).** About once a day
+  (2026-11-25, -26, -27, each after ~1 day of uptime) the Wi-Fi firmware crashes. Two of the three dumps
+  are identical (`ExIPC: Exception recieved tid=1a inst=870a48 cause=7003`). cnss2 then runs its
+  recovery, but it never finishes: debugfs `cnss/stats` stays at `0x6f26300` (PROBED|RECOVERY, no
+  QMI/FW_READY), the host logs `is_driver_recovering 1`, and Wi-Fi and the hotspot refuse to start.
+  Most likely the host re-init fails on fragmented memory (the fresh probe needs order-5, 128 KB:
+  `page allocation failure: order:5`), and cnss2 then powers off with RECOVERY still set. The firmware
+  crash itself is in closed firmware.
+  - `wifi-rescue.sh` (WebUI *Fix Wi-Fi & hotspot*) frees memory, then `wifikick.ko` (`src/wifikick`)
+    clears the flag and calls `cnss_schedule_recovery()`.
+  - Because the firmware was down, cnss2 treats this as `CNSS_FW_BOOT_RECOVERY` and clears RECOVERY
+    before its probe call, skipping the host reinit. The helper calls `pld_pcie_ops.reinit` itself.
+  - Verified by hand on the stuck phone: firmware back in 2 s, host re-probed, Wi-Fi reconnected.
+    The integrated button run (restart, wait, re-init in one insmod) has not met a real crash yet.
+  - Open: keep order-5 blocks free (or `kvzalloc` the big allocations) so the stock recovery succeeds
+    on its own.
+* **Driver unload hang: cause found.** After any PAS/NDI session, `rmmod qca6490` hangs (refcount −1).
+  The hang is in cfg80211 `wiphy_unregister()`, which waits for `rdev->opencount == 0`. It was −2 with an
+  empty wdev list: something decrements it twice more than it increments.
+  - `wifikick mode=2` resets it to 0 when no interface is left, which lets the unload finish.
+  - Still to find: which path over-decrements (NAN start/stop and the PAS/NDI interface up/down are the
+    candidates). Until then, turning inbound off still needs a reboot.
 * **Other firmware builds.** The inbound driver is built for one kernel (`…abS911U1UEU8GZIF`). Other
   builds need a rebuild against their own symvers (see `AGENTS.md`); outbound works on any One UI 9
   build with the matching SELinux contexts.
@@ -174,6 +194,10 @@ is **unproven**. Retest v1.1.6 with a large file. Known iPhone quirks:
   0 frames) is now detected and rebuilt by the watcher after compacting memory. A stuck Play services Nearby
   Share (Quick Share binds but never starts the provider) is fixed by *Restart Play services*.
 
+* **Wi-Fi or hotspot won't turn on:** use *Fix Wi-Fi & hotspot* before rebooting (see §4.4). Its log
+  is `/data/adb/s23_airdrop/wifi-rescue.log`. With Receive on, `wifi-kmsg.log` keeps the Wi-Fi driver's
+  kernel lines from boot. The kernel ring buffer only holds about 60 s on this phone, because the display
+  driver floods it.
 * **Keep the S23 on 5 GHz Wi-Fi or none** during AirDrop. On 2.4 GHz, Mosey keeps the STA (DBS) and
   `mon0` on 5745 receives 0 frames, so no Apple device is found.
 * **Location on, Quick Share visibility Everyone.** Without location, Mosey's country code is `00`

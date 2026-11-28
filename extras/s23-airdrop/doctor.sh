@@ -16,8 +16,9 @@ warn() { echo "WARN  $*"; }
 fail() { echo "FAIL  $*"; bad=$((bad+1)); }
 fixed(){ echo "FIXED $*"; echo "$(cut -d' ' -f1 /proc/uptime) doctor: $*" >> $S/inbound.log; }
 rx() { cat /sys/class/net/$1/statistics/rx_packets 2>/dev/null || echo 0; }
-# free blocks of 64 KB or larger (buddy order >= 4); the driver needs ~35 KB contiguous for a vdev
-bigfree() { awk '/zone +Normal/ {s=0; for (i=9; i<=NF; i++) s+=$i; print s; exit}' /proc/buddyinfo; }
+# free blocks of 64 KB or larger (buddy order >= 4) that the driver can use: CMA is reserved for camera/display
+# buffers and holds most large free blocks on this phone, so /proc/buddyinfo (which includes it) overstates
+bigfree() { awk '/zone +Normal, type +(Unmovable|Movable|Reclaimable) / {n++; for (k=11; k<=NF; k++) s+=$k} END {if (n) print s+0}' /proc/pagetypeinfo 2>/dev/null; }
 compact() { echo 1 > /proc/sys/vm/compact_memory 2>/dev/null; sleep 2; }
 
 echo "S23 AirDrop doctor ($(sed -n 's/^version=//p' $MODDIR/module.prop), up $(cut -d. -f1 /proc/uptime) s)"
@@ -65,8 +66,12 @@ else
   fi
 
   f=$(bigfree)
-  if [ "${f:-0}" -lt 8 ]; then
-    if [ $FIX = 1 ]; then compact; f2=$(bigfree); fixed "compacted memory: large free blocks $f -> $f2"
+  if [ -z "$f" ]; then warn "memory: can't read /proc/pagetypeinfo"
+  elif [ "$f" -lt 8 ]; then
+    # compaction alone can't help when almost nothing is free; then drop the clean caches and compact again
+    if [ $FIX = 1 ]; then compact
+      [ "$(bigfree)" -ge 8 ] || ip link show mon0 >/dev/null 2>&1 || { sync; echo 3 > /proc/sys/vm/drop_caches; compact; } 2>/dev/null
+      f2=$(bigfree); fixed "freed memory: large free blocks $f -> $f2"
       [ "${f2:-0}" -lt 8 ] && warn "memory still fragmented; if mon0 fails, reboot"
     else warn "memory is fragmented ($f free blocks >= 64 KB); the driver may fail to start the hotspot, Wi-Fi or mon0. Run Check & fix"; fi
   else ok "memory: $f free blocks >= 64 KB"; fi
@@ -96,6 +101,15 @@ else
     ok "no Mosey session open (open Quick Share to start one, then check again for radio checks)"
   fi
 fi
+
+# --- Wi-Fi / hotspot (patched driver after a firmware crash) ---
+w=$(sh $MODDIR/wifi-rescue.sh 2>/dev/null); wr=$?
+case $wr in
+  0) ok "Wi-Fi driver: $(echo "$w" | tail -n 1 | sed 's/^[A-Z]* *//')";;
+  2) fail "Wi-Fi and hotspot are stuck after a Wi-Fi firmware crash: use Fix Wi-Fi & hotspot (WebUI) or the Action button";;
+  3) ok "Wi-Fi is off; the driver is not stuck";;
+  *) warn "Wi-Fi driver check: $(echo "$w" | tail -n 1)";;
+esac
 
 # --- Play services Nearby Share ---
 if [ $GMS = 1 ]; then
