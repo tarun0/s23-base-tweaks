@@ -147,13 +147,18 @@ is **unproven**. Retest v1.1.6 with a large file. Known iPhone quirks:
 
 ### 4.4 Bigger items
 
-* **Hotspot / Wi-Fi start fails after hours of uptime (v1.1.8 mitigates).** The patched driver allocates
+* **Hotspot / Wi-Fi start fails after hours of uptime (fixed in v1.1.10; v1.1.8/v1.1.9 only mitigated).** The patched driver allocates
   its per-interface DP vdev with `kmalloc` (64 KB, buddy order 4). Once memory fragments, `page allocation
   failure: order:4` in `dp_vdev_attach_wifi3` makes the HAL fail (`Could not set interface flags for wlan0`),
   so the hotspot reports state 14 (failed). v1.1.8 turns on `compaction_proactiveness=20` (Samsung ships 0)
   and the watcher compacts when fewer than 8 such blocks are free. Memory re-fragmented from 53 to 6 blocks
-  within ~5 min, so a start can still fail between passes. Root-cause fix: allocate that structure with
-  `qdf_mem_valloc`/`kvzalloc` in the driver (rebuild + test).
+  within ~5 min, so a start can still fail between passes. **Fix (v1.1.10):** the driver is built with
+  Qualcomm's `CONFIG_ENABLE_VALLOC_REPLACE_MALLOC=y` (their `sa510m_gki_qca6490_defconfig` sets it), so
+  `qdf_mem_common_alloc()` objects (dp_vdev 36 KB, mlme_legacy_priv 25 KB, hal_soc 55 KB, dp_soc, scan,
+  cfg, regulatory, pe_session) come from vmalloc, and `src/qcacld-patch/valloc_stats.py` does the same for
+  the 35 KB station-stats buffer of `cds_dp_get_vdev_stats()`. Check on the phone:
+  `grep dp_vdev_attach /proc/vmallocinfo` lists one `vmalloc` entry per interface. Left as is: a few
+  GFP_ATOMIC stats buffers (vmalloc can't be used there; a failure only skips one stats sample).
 
 * **Native RX (inbound speed).** Replace the monitor bridge with a real receive path, so the firmware
   ACKs frames and stops the Mac's ~10× retries: a NAN_DATA target peer, RAW decap and ADDBA on the

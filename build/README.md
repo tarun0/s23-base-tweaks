@@ -54,6 +54,12 @@ Nothing that ships was lost: the built `qca6490-inbound.ko` and `wonder.ko` are 
    - `/work/s24`: unpack the S928B zip's kernel tarball (needs `vendor/qcom/opensource/wlan`).
    - `/work/out23v`: `build/prep-vendor-tree-s911.sh` (vendor config + `modules_prepare`).
    - `/work/symvers/s911`: `tools/inbound/symvers-refresh.sh <pulled modules>` then copy both files in.
+     Use the phone's own `Module.symvers.stock` (every symbol attributed to `vmlinux`) as `extra.symvers`,
+     the refresh script's exports minus those as `extra-exports.symvers`, and drop from
+     `Module.symvers.base` every name in the other two. Otherwise modpost stops with
+     `'<sym>' exported twice`. The result must match the shipped driver: same imports and CRCs
+     (`tools/kocompat.py`), `depends=cfg80211`, same vermagic.
+   - Colima shares only the home directory with the VM by default; keep every bind-mounted path under it.
    - `/work/b24k`: first build, `B=/work/b24k bash build/build-qca6490-s24.sh` (see
      `docs/inbound/kernel-compat.md`); later trees are seeded from it.
 4. Driver: `build/build-qca6490-s24-nobe.sh` (defaults = what v1.1.6+ ships), mounting the pas-ndi

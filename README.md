@@ -60,6 +60,8 @@ and may not work on the S23 base. The upstream project verified these on an S23 
     frames and Apple devices aren't found. An iPhone can take ~30 s to appear.
     With inbound on, the Wi-Fi firmware can crash about once a day, and then Wi-Fi and the hotspot
     won't turn on. The module's **Fix Wi-Fi & hotspot** button (v1.1.9) is built to repair that without a reboot.
+    Since v1.1.10 the hotspot also starts after days of uptime: the driver no longer needs a free 64 KB block of
+    memory for it (see [extras/s23-airdrop/README.md](extras/s23-airdrop/README.md)).
     The repair was verified by hand; the button itself has not run on a real crash yet.
     Both directions ship as one module with two toggles,
     [`extras/s23-airdrop`](extras/s23-airdrop/README.md); how inbound works is in

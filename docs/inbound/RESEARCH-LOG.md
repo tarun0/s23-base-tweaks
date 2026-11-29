@@ -722,8 +722,7 @@ AWDL QoS data) + `wonder-rxbridge.ko` on `mon0` (5745, otherbss) + Quick Share R
 ## 2026-11-24 11:05 — **Mac → S23 AirDrop works (small file, verified)**
 
 * a 19.6 KB `.xlsx` spreadsheet, Mac → S23 via Finder AirDrop, accepted in Quick Share; landed in
-  `/sdcard/Download/Quick Share/`. SHA-256 on phone == Mac:
-  <hash>.
+  `/sdcard/Download/Quick Share/`. SHA-256 on phone == Mac.
 * Larger file: accepted, Quick Share shows `progress = 0.0` throughout; `mosey0` rx climbed to 6.2 MB
   (~70 KB/s) then stalled at ~125 s. No rawtx failures (`passthru_rawtx_failed=0`), but mosey_daemon
   logged bursts of `Error sending radiotap data frame: PcapError("send: Try again")` (EAGAIN from the
@@ -927,3 +926,17 @@ an extra full reboot interrupted an apply and the boot-loop guard disabled the m
   (user confirmed). Same mechanism as the dead mon0 of 00:45.
 * v1.1.8: `compaction_proactiveness` 0 → 20 at apply; watcher compacts below 8 blocks (≤ every 5 min,
   every 1 min at 0). Reviewed by the devil's-advocate pass (2 rounds).
+
+## 2026-11-29 — hotspot vdev allocation moved to vmalloc (v1.1.10)
+
+* The v1.1.9 cache drop did not hold: the hotspot failed again (`DP VDEV memory allocation failed` →
+  `hdd_start_ap_link: failed to create vdev, ret:-22`) with 2-6 free 64 KB blocks, minutes after the
+  watcher had freed 1200.
+* Kernel log over one day: 124 order-4 GFP_KERNEL failures from `cds_dp_get_vdev_stats` (hostapd/wificond
+  station stats), 14 GFP_ATOMIC from periodic DP stats.
+* Fix: `CONFIG_ENABLE_VALLOC_REPLACE_MALLOC=y` + `valloc_stats.py`. Independent review: no DMA, physical
+  address or page use of these objects; every free matches; vfree contexts are sleepable or bh (deferred);
+  minidump and SSR driver dump are compiled out on this build (they would need physical addresses).
+* Rebuilt driver vs v1.1.9's: same 505 imports/CRCs, 964 export CRCs, parameters, vermagic, depends.
+* On the phone: `/proc/vmallocinfo` shows `dp_vdev_attach_wifi3` and `vdevmgr_mlme_ext_hdl_create` as
+  vmalloc for the STA and the hotspot vdev; hotspot started.

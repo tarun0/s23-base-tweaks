@@ -31,6 +31,12 @@ compacts again: at most every 10 min, backing off to 1 h while it doesn't help, 
 receive session (Check & fix does the same once). Seen 2026-11-28: 0 -> 1764 free blocks,
 and the hotspot that had failed all day (`dp_vdev_attach_wifi3: DP VDEV memory allocation failed`,
 `hdd_start_ap_link: failed to create vdev, ret:-22`) started.
+That was only a mitigation: blocks fragment again within minutes, and a hotspot tap between two checks still
+failed (2026-11-29). Since v1.1.10 the driver is built with Qualcomm's `ENABLE_VALLOC_REPLACE_MALLOC` (vdev, MLME,
+HAL and other context objects come from vmalloc) and the 35 KB station-stats buffer too, so starting the hotspot
+no longer needs a contiguous block at all; `/proc/vmallocinfo` shows `dp_vdev_attach_wifi3 ... vmalloc`. The
+watcher's compaction stays for the few large GFP_ATOMIC stats buffers that can't use vmalloc (a failure there only
+skips one stats sample).
 
 ### Wi-Fi and hotspot won't turn on (after a Wi-Fi firmware crash)
 **Symptom:** Wi-Fi won't switch on and the hotspot fails, until a reboot. Seen about once a day with Receive
