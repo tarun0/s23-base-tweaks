@@ -1,11 +1,12 @@
-# S23 AirDrop (Galaxy S23 base, SM-S911*)
+# S23 AirDrop (Galaxy S23 base SM-S911*, S23+ SM-S916*)
 
 One KernelSU module, two toggles. Replaces `mosey_airdrop` (outbound) and `s23_airdrop_inbound`.
 
 - **Share to Apple devices (outbound), default ON.** Google's Mosey app is mounted into `/system_ext` from
   RAM at boot; Quick Share then shows "Share with Apple devices". No partition is written.
 - **Receive from Apple devices (inbound, experimental), default OFF.** Only for firmware
-  `S911U1UEU8GZIF` (kernel `5.15.197-android13-8-34343818-abS911U1UEU8GZIF`); on any other kernel it is forced off.
+  `S911U1UEU8GZIF` and `S916BXXUAGZIF` (kernels `5.15.197-android13-8-34343818-ab<firmware>`); on any other kernel
+  it is forced off.
 
 ## Install
 1. In KernelSU, remove `mosey_airdrop` and `s23_airdrop_inbound` if installed, and reboot.
