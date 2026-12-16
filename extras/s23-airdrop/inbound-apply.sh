@@ -27,7 +27,7 @@ wifi_on() {
 n=300; while [ "$(getprop sys.boot_completed)" != 1 ] && [ $n -gt 0 ]; do n=$((n-1)); sleep 1; done
 sleep 60
 n=60; while [ "$(getprop init.svc.vendor.wifi_hal_legacy)" != running ] && [ $n -gt 0 ]; do n=$((n-1)); sleep 1; done
-[ "$(uname -r)" = 5.15.197-android13-8-34343818-abS911U1UEU8GZIF ] || fail "kernel changed: $(uname -r)"
+case "$(uname -r)" in 5.15.197-android13-8-34343818-abS911U1UEU8GZIF|5.15.197-android13-8-34343818-abS916BXXUAGZIF) ;; *) fail "kernel changed: $(uname -r)" ;; esac
 (cd $MODDIR && sha256sum -c payload.sha256 >/dev/null 2>&1) || fail "payload hash mismatch"
 [ -f "$STOCK" ] || fail "stock driver missing"
 

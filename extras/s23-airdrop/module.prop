@@ -3,4 +3,4 @@ name=S23 AirDrop
 version=v1.1.10
 versionCode=1110
 author=Tarun
-description=AirDrop on a rooted Galaxy S23 base (SM-S911*). Two toggles in the module WebUI: share to Apple devices (outbound, on by default) and receive from Apple devices (inbound, experimental, off by default; one firmware build only). Reboot to apply.
+description=AirDrop on a rooted Galaxy S23 base or S23+ (SM-S911*, SM-S916*). Two toggles in the module WebUI: share to Apple devices (outbound, on by default) and receive from Apple devices (inbound, experimental, off by default; one firmware build only). Reboot to apply.
